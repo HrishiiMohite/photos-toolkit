@@ -1,6 +1,7 @@
 """Pydantic models for the edit feature."""
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -34,3 +35,39 @@ class CropCandidate(BaseModel):
     def removed_fraction(self, image_width: int, image_height: int) -> float:
         """How much of the image this crop would cut away (0 = nothing, 0.5 = half)."""
         return 1.0 - (self.width * self.height) / float(image_width * image_height)
+
+
+class ScreenshotProposal(BaseModel):
+    """A screenshot with its suggested crops. Nothing has been cropped or written."""
+
+    proposal_id: int = Field(description="Use this id to refer to the proposal in later calls")
+    photo_id: int
+    path: str = Field(description="Full path of the original screenshot (it is never changed)")
+    name: str
+    image_width: int
+    image_height: int
+    screenshot_score: float = Field(description="0 to about 1.5: how sure we are that it is a screenshot")
+    reasons: list[str] = Field(description="Why it was judged to be a screenshot")
+    confidence: Literal["sure", "check"] = Field(description="Confidence of the first (best) candidate")
+    removed_fraction: float = Field(description="Share of the image the first candidate cuts away (0.4 = 40%)")
+    candidates: list[CropCandidate] = Field(description="Best guess first, then alternatives")
+    status: str = Field(description="proposed, approved, rejected or applied")
+
+
+class FindScreenshotsResult(BaseModel):
+    """What edit_find_screenshots returns."""
+
+    run_id: int
+    created_at: datetime
+    folder: str | None = Field(description="The folder the search was limited to, or null for the whole index")
+    photos_examined: int
+    screenshots_found: int = Field(description="Photos that look like phone screenshots")
+    proposals: int = Field(description="Screenshots with a worthwhile crop suggestion (saved)")
+    sure: int = Field(description="Proposals whose picture has clear edges")
+    needs_check: int = Field(description="Proposals a person should look at before approving")
+    skipped: dict[str, int] = Field(description="Photos not proposed, counted by reason")
+    proposals_shown: list[ScreenshotProposal]
+    shown: int
+    truncated: bool = Field(description="True if more proposals were saved than shown")
+    message: str
+    notes: list[str] = Field(default_factory=list)

@@ -74,6 +74,7 @@ matched. 100,000 photos are searched in seconds.
 | `match_preview_group`, `match_estimate_savings` | Look at one group with thumbnails; estimate the space involved |
 | `albums_suggest`, `albums_create_local` | Plan album folders; create them (`dry_run` first, then `confirm`) |
 | `reports_export` | Write an HTML, CSV or JSON report |
+| `edit_find_screenshots` | Find phone screenshots and propose crops to their picture (proposals only: nothing is cropped yet) |
 
 Resources: `photo://library/stats`, `photo://system/diagnostics`, `photo://match/group/{group_id}`,
 `photo://reports/latest`. Prompts: `match_review_groups`, `albums_organize_by_similarity`,

@@ -92,6 +92,42 @@ MIGRATIONS: list[str] = [
         file_bytes INTEGER NOT NULL
     );
     """,
+    
+    # Version 4: screenshot crop proposals (the edit feature). Only the latest run is kept, like match_runs.
+    """
+    CREATE TABLE edit_runs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        created_at TEXT NOT NULL,
+        folder TEXT,
+        min_score REAL NOT NULL,
+        min_removed REAL NOT NULL,
+        examined INTEGER NOT NULL,
+        screenshots INTEGER NOT NULL,
+        proposed INTEGER NOT NULL,
+        sure INTEGER NOT NULL,
+        needs_check INTEGER NOT NULL,
+        skipped TEXT NOT NULL
+    );
+    CREATE TABLE edit_proposals (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        run_id INTEGER NOT NULL REFERENCES edit_runs(id) ON DELETE CASCADE,
+        photo_id INTEGER NOT NULL REFERENCES photos(id) ON DELETE CASCADE,
+        file_size INTEGER NOT NULL,
+        file_mtime_ns INTEGER NOT NULL,
+        image_width INTEGER NOT NULL,
+        image_height INTEGER NOT NULL,
+        screenshot_score REAL NOT NULL,
+        reasons TEXT NOT NULL,
+        confidence TEXT NOT NULL,
+        removed_fraction REAL NOT NULL,
+        candidates TEXT NOT NULL,
+        chosen INTEGER NOT NULL DEFAULT 0,
+        box_override TEXT,
+        status TEXT NOT NULL DEFAULT 'proposed',
+        UNIQUE (run_id, photo_id)
+    );
+    CREATE INDEX idx_edit_proposals_run ON edit_proposals(run_id, confidence);
+    """,
 ]
 
 LATEST_VERSION = len(MIGRATIONS)

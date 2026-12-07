@@ -144,7 +144,25 @@ def _report(d: dict) -> list[str]:
             f"{d['groups_exported']} of {d['groups_total']} group(s), {d['files_removable']} file(s) / "
             f"{d['readable']} could go. File size {human_bytes(d['file_bytes'])}."]
 
+def _crop_text(c: dict, width: int) -> str:
+    sides = "" if c["left"] == 0 and c["right"] == width else f", columns {c['left']}-{c['right']}"
+    return f"rows {c['top']}-{c['bottom']}{sides}"
 
+
+def _find_screenshots(d: dict) -> list[str]:
+    lines = [d["message"], ""]
+    for p in d["proposals_shown"]:
+        mark = "sure " if p["confidence"] == "sure" else "CHECK"
+        first = p["candidates"][0]
+        lines.append(f"[{p['proposal_id']}] {mark}  {p['name']}  {p['image_width']}x{p['image_height']}  "
+                     f"crop {_crop_text(first, p['image_width'])}  (cuts away {p['removed_fraction']:.0%})")
+        for number, alt in enumerate(p["candidates"][1:], start=2):
+            lines.append(f"         alternative #{number}: {_crop_text(alt, p['image_width'])}")
+        lines.append(f"         {p['path']}")
+    if d["truncated"]:
+        lines.append(f"Showing {d['shown']} of {d['proposals']}. Use --max-shown to see more.")
+    return lines
+    
 def _tools(d: dict) -> list[str]:
     width = max((len(t["name"]) for t in d["tools"]), default=10)
     lines = []
@@ -166,6 +184,7 @@ FORMATTERS = {
     "setup": _setup, "bootstrap": _bootstrap, "scan": _scan, "status": _status, "find": _find,
     "groups": _groups, "preview": _preview, "savings": _savings, "suggest-albums": _suggest,
     "create-albums": _create, "report": _report, "tools": _tools, "prompts": _prompts, "resources": _resources,
+    "find-screenshots": _find_screenshots,
 }
 
 

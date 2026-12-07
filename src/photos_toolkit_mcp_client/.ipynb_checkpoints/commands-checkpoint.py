@@ -28,7 +28,7 @@ class CommandError(Exception):
 class Param:
     name: str                      # --max-distance on the command line, or a positional name
     tool_arg: str                  # argument name of the tool
-    type: str = "str"              # str | int | ints | flag (sets True) | noflag (sets False) | pairs
+    type: str = "str"              # str | int | float | ints | flag (sets True) | noflag (sets False)    
     positional: bool = False
     required: bool = False
     choices: tuple[str, ...] | None = None
@@ -105,6 +105,12 @@ COMMANDS: tuple[Command, ...] = (
         Param("no-thumbnails", "include_thumbnails", "noflag", help="Leave pictures out of the HTML report"),
         Param("max-groups", "max_groups", "int"),
     ), asks_output_dir="reports"),
+    Command("find-screenshots", "edit_find_screenshots", "Find phone screenshots and propose crops. Crops nothing.", (
+        Param("folder", "folder", positional=True, help="Only screenshots inside this folder (default: the whole index)"),
+        Param("min-score", "min_score", "float", help="0-1.5, default 0.5: how screenshot-like a photo must be"),
+        Param("min-removed", "min_removed", "float", help="0-0.95, default 0.08: least share of the image a crop must remove"),
+        Param("max-shown", "max_shown", "int", help="How many proposals to show (default 25)"),
+    )),
     # ---- answered by the client itself ----
     Command("tools", None, "List the tools the server offers."),
     Command("prompts", None, "List the server's ready-made prompts."),
@@ -154,8 +160,8 @@ def build_parser(allow_help: bool = True) -> argparse.ArgumentParser:
             kw: dict[str, Any] = {"help": prm.help or None}
             if prm.positional:
                 kw.update(nargs="*" if prm.type == "pairs" else (None if prm.required else "?"))
-                if prm.type == "int":
-                    kw["type"] = int
+                if prm.type in ("int", "float"):
+                    kw["type"] = int if prm.type == "int" else float
                 if prm.choices:
                     kw["choices"] = prm.choices
                 p.add_argument(prm.dest, **kw)
@@ -164,8 +170,8 @@ def build_parser(allow_help: bool = True) -> argparse.ArgumentParser:
             elif prm.type == "ints":
                 p.add_argument(f"--{prm.name}", dest=prm.dest, type=int, nargs="+", help=prm.help)
             else:
-                if prm.type == "int":
-                    kw["type"] = int
+                if prm.type in ("int", "float"):
+                    kw["type"] = int if prm.type == "int" else float
                 if prm.choices:
                     kw["choices"] = prm.choices
                 p.add_argument(f"--{prm.name}", dest=prm.dest, **kw)

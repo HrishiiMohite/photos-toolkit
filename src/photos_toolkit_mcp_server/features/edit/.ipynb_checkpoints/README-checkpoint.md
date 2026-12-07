@@ -7,11 +7,11 @@ Edits photos, always by writing a NEW file. First job: crop phone screenshots to
 | Stage | What | State |
 |---|---|---|
 | E1 | `detect.py`: finds the picture inside a screenshot (pure Pillow + numpy); `models.py`: `CropCandidate` | done |
-| E2 | Pick out which scanned photos are screenshots; store proposals; tool `edit_find_screenshots` | next |
-| E3 | Review and apply tools (`edit_apply_crops` needs `dry_run=false` AND `confirm=true`) | planned |
+| E2 | Pick out which scanned photos are screenshots; store proposals; tool `edit_find_screenshots` | done |
+| E3 | Review and apply tools (`edit_apply_crops` needs `dry_run=false` AND `confirm=true`) | next |
 | E4-E6 | Client commands, web page card, docs | planned |
 
-Nothing is registered with the server yet: the feature still adds no tools.
+Registered tools: `edit_find_screenshots` (proposes only; it crops nothing and writes no image).
 
 ## Rules for this feature
 

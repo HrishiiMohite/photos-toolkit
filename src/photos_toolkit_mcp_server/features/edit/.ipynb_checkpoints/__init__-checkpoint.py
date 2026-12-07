@@ -1,17 +1,16 @@
-"""Feature `edit`: a placeholder. It registers nothing yet.
+"""Feature `edit`: changing photos, always by writing a NEW file and never touching an original.
 
-Editing photos (crop, rotate, fix dates, ...) will live here later. Its job today is to prove the
-feature registry: it is listed in FEATURES, imported at start-up and has a register() function,
-and the server still has exactly the same tools. See README.md in this folder and
-docs/ADDING_A_FEATURE.md for how to fill it in.
+Today it finds phone screenshots and proposes crops (edit_find_screenshots). See README.md in this folder
+and docs/ADDING_A_FEATURE.md.
 """
 from __future__ import annotations
 
 from mcp.server.mcpserver import MCPServer
 
 from ...core.context import AppContext
+from .tools import register_tools
 
 
 def register(mcp: MCPServer, ctx: AppContext) -> None:
-    """Called once by the feature registry. Nothing to register yet."""
-    ctx.logger.debug("Feature 'edit' is a placeholder: no tools registered.")
+    """Called once by the feature registry."""
+    register_tools(mcp, ctx)

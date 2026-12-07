@@ -28,9 +28,10 @@ def test_every_listed_feature_is_importable_and_has_register():
         assert callable(module.register), name
 
 
-def test_edit_is_listed_but_registers_nothing(server):
+def test_edit_registers_only_edit_tools(server):
     assert "edit" in features.FEATURES
-    assert not [t.name for t in asyncio.run(server.list_tools()) if t.name.startswith("edit_")]
+    names = {t.name for t in asyncio.run(server.list_tools()) if t.name.startswith("edit_")}
+    assert "edit_find_screenshots" in names
 
 
 def test_names_follow_the_rules(server):
