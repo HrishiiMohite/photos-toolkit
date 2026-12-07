@@ -49,7 +49,7 @@ def ask_yes_no(question: str) -> bool:
 
 
 def ask_output_dir(kind: str) -> str | None:
-    label = "album folders" if kind == "albums" else "reports"
+    label = {"albums": "album folders", "crops": "cropped copies"}.get(kind, "reports")
     answer = ask(f"Folder for the {label} (full path, Enter = the toolkit's own folder): ").strip("\"'")
     return answer or None
 

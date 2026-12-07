@@ -74,7 +74,11 @@ matched. 100,000 photos are searched in seconds.
 | `match_preview_group`, `match_estimate_savings` | Look at one group with thumbnails; estimate the space involved |
 | `albums_suggest`, `albums_create_local` | Plan album folders; create them (`dry_run` first, then `confirm`) |
 | `reports_export` | Write an HTML, CSV or JSON report |
-| `edit_find_screenshots` | Find phone screenshots and propose crops to their picture (proposals only: nothing is cropped yet) |
+| `edit_find_screenshots` | Find phone screenshots and propose crops to their picture (proposals only: nothing is cropped) |
+| `edit_list_proposals` | List the crop proposals and whether each is proposed, approved, rejected or applied |
+| `edit_preview_crop` | Before/after pictures of a crop (nothing is written) |
+| `edit_update_proposal` | Approve, reject or adjust proposals (records your decision only) |
+| `edit_apply_crops` | Write the approved crops as NEW files (dry run by default; needs `dry_run=false` and `confirm=true`) |
 
 Resources: `photo://library/stats`, `photo://system/diagnostics`, `photo://match/group/{group_id}`,
 `photo://reports/latest`. Prompts: `match_review_groups`, `albums_organize_by_similarity`,
@@ -103,6 +107,7 @@ If you do not, these settings apply:
 | `PHOTOS_TOOLKIT_DATA_DIR` | Everything below, in one folder | system app-data folder |
 | `PHOTOS_TOOLKIT_CACHE_DIR`, `_LOG_DIR` | Thumbnails and models, logs | inside the data folder or system folders |
 | `PHOTOS_TOOLKIT_ALBUMS_DIR` | Default folder for album folders | `<data>/albums` |
+| `PHOTOS_TOOLKIT_CROPS_DIR` | Default folder for cropped screenshot copies | `<data>/crops` |
 | `PHOTOS_TOOLKIT_REPORTS_DIR` | Default folder for reports | `<data>/reports` |
 | `PHOTOS_TOOLKIT_THUMB_SIZE`, `_BATCH_SIZE`, `_LOG_LEVEL` | Thumbnail size, scan batch size, log detail | 256, 200, INFO |
 | `PHOTOS_TOOLKIT_WEB_PORT` | Port of the web page | 8765 |

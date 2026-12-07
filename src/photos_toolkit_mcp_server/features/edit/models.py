@@ -52,7 +52,13 @@ class ScreenshotProposal(BaseModel):
     removed_fraction: float = Field(description="Share of the image the first candidate cuts away (0.4 = 40%)")
     candidates: list[CropCandidate] = Field(description="Best guess first, then alternatives")
     status: str = Field(description="proposed, approved, rejected or applied")
-
+    chosen: int = Field(default=0, description="Index (0 = first) of the candidate that is selected")
+    box: list[int] = Field(
+        default_factory=list,
+        description="The crop that will be used, as [left, top, right, bottom]: your own box if you set one, else the selected candidate",
+    )
+    box_adjusted: bool = Field(default=False, description="True if box is your own, not one of the candidates")
+    output_path: str | None = Field(default=None, description="Where the cropped copy was written (status applied)")
 
 class FindScreenshotsResult(BaseModel):
     """What edit_find_screenshots returns."""
@@ -70,4 +76,70 @@ class FindScreenshotsResult(BaseModel):
     shown: int
     truncated: bool = Field(description="True if more proposals were saved than shown")
     message: str
+    notes: list[str] = Field(default_factory=list)
+
+class ListProposalsResult(BaseModel):
+    """What edit_list_proposals returns."""
+
+    run_id: int
+    created_at: datetime
+    folder: str | None
+    total: int = Field(description="Proposals matching the filter")
+    counts: dict[str, int] = Field(description="All proposals of this run by status")
+    offset: int
+    shown: int
+    truncated: bool
+    proposals: list[ScreenshotProposal]
+    notes: list[str] = Field(default_factory=list)
+
+
+class PreviewCropResult(BaseModel):
+    """What edit_preview_crop returns: the screenshot with the crop outlined, and the cropped result."""
+
+    proposal_id: int
+    name: str
+    image_width: int
+    image_height: int
+    box: list[int] = Field(description="[left, top, right, bottom] that was previewed")
+    crop_width: int
+    crop_height: int
+    removed_fraction: float
+    before: str = Field(description="Small JPEG (data URI) of the screenshot with the crop outlined in red")
+    after: str = Field(description="Small JPEG (data URI) of what the cropped picture will look like")
+    notes: list[str] = Field(default_factory=list)
+
+
+class UpdateProposalsResult(BaseModel):
+    """What edit_update_proposal returns."""
+
+    updated: list[ScreenshotProposal]
+    counts: dict[str, int] = Field(description="All proposals of this run by status, after the change")
+    notes: list[str] = Field(default_factory=list)
+
+
+class CropPlanItem(BaseModel):
+    """One approved screenshot in an apply plan or result."""
+
+    proposal_id: int
+    name: str
+    source_path: str
+    box: list[int]
+    target_path: str | None = Field(description="The new file (null if it cannot be made)")
+    status: Literal["new", "written", "skipped", "failed"]
+    reason: str | None = Field(default=None, description="Why it was skipped or failed")
+    output_bytes: int | None = None
+
+
+class ApplyCropsResult(BaseModel):
+    """What edit_apply_crops returns. With dry_run=true nothing was written."""
+
+    dry_run: bool
+    output_dir: str
+    output_dir_chosen_by_caller: bool
+    planned: int = Field(description="Approved crops considered")
+    written: int
+    skipped: int
+    failed: int
+    items: list[CropPlanItem]
+    items_shown: int
     notes: list[str] = Field(default_factory=list)

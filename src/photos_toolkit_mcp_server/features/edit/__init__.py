@@ -1,7 +1,7 @@
 """Feature `edit`: changing photos, always by writing a NEW file and never touching an original.
 
-Today it finds phone screenshots and proposes crops (edit_find_screenshots). See README.md in this folder
-and docs/ADDING_A_FEATURE.md.
+Finds phone screenshots, proposes crops, lets you approve or adjust them, and writes the approved crops as NEW files.
+See README.md in this folder and docs/ADDING_A_FEATURE.md.
 """
 from __future__ import annotations
 

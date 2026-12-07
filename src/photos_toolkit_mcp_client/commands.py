@@ -45,7 +45,7 @@ class Command:
     tool: str | None               # None for commands the client answers itself
     help: str
     params: tuple[Param, ...] = ()
-    asks_output_dir: str | None = None   # "albums" or "reports": ask where to write, when run by a person
+    asks_output_dir: str | None = None   # "albums", "reports" or "crops": ask where to write, when run by a person
     adjust: Callable[[dict[str, Any]], dict[str, Any]] | None = field(default=None, compare=False)
 
 
@@ -111,6 +111,30 @@ COMMANDS: tuple[Command, ...] = (
         Param("min-removed", "min_removed", "float", help="0-0.95, default 0.08: least share of the image a crop must remove"),
         Param("max-shown", "max_shown", "int", help="How many proposals to show (default 25)"),
     )),
+    Command("proposals", "edit_list_proposals", "List the crop proposals and what you decided about each.", (
+        Param("status", "status", choices=("proposed", "approved", "rejected", "applied")),
+        Param("confidence", "confidence", choices=("sure", "check")),
+        Param("offset", "offset", "int"),
+        Param("limit", "limit", "int"),
+    )),
+    Command("crop-preview", "edit_preview_crop", "Check one crop (the pictures are shown in the web app, not here).", (
+        Param("proposal_id", "proposal_id", "int", positional=True, required=True, help="A proposal id from 'find-screenshots' or 'proposals'"),
+        Param("candidate", "candidate", "int", help="Try alternative number N (1 = best guess)"),
+        Param("box", "box", "ints", help="Try your own box: LEFT TOP RIGHT BOTTOM in pixels"),
+    )),
+    Command("update-proposal", "edit_update_proposal", "Approve, reject or adjust proposals. Crops nothing.", (
+        Param("ids", "proposal_ids", "ints", help="The proposal ids to change"),
+        Param("all-sure", "all_sure", "flag", help="Approve every proposal with clear edges that is still waiting"),
+        Param("status", "status", choices=("approved", "rejected", "proposed")),
+        Param("candidate", "candidate", "int", help="Use alternative number N for ONE proposal (1 = best guess)"),
+        Param("box", "box", "ints", help="Use your own box for ONE proposal: LEFT TOP RIGHT BOTTOM"),
+    )),
+    Command("crop", "edit_apply_crops", "Crop the approved screenshots into NEW files (shows a plan unless --yes).", (
+        OUTPUT_DIR,
+        Param("ids", "proposal_ids", "ints", help="Only these approved proposals (default: all approved)"),
+        Param("yes", "confirm", "flag", help="Write the files (without it only the plan is shown)"),
+    ), asks_output_dir="crops", adjust=_albums_confirm),
+    
     # ---- answered by the client itself ----
     Command("tools", None, "List the tools the server offers."),
     Command("prompts", None, "List the server's ready-made prompts."),

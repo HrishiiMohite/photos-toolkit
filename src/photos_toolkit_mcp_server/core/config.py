@@ -47,6 +47,7 @@ class Settings:
     log_dir: Path
     reports_dir: Path
     albums_dir: Path
+    crops_dir: Path
     thumb_size: int = 256
     batch_size: int = 200
     log_level: str = "INFO"
@@ -82,6 +83,7 @@ class Settings:
             log_dir=_env_path("LOG_DIR") or default_log,
             reports_dir=_env_path("REPORTS_DIR") or data_dir / "reports",
             albums_dir=_env_path("ALBUMS_DIR") or data_dir / "albums",
+            crops_dir=_env_path("CROPS_DIR") or data_dir / "crops",
             thumb_size=_env_int("THUMB_SIZE", 256, minimum=32),
             batch_size=_env_int("BATCH_SIZE", 200, minimum=1),
             log_level=(_env("LOG_LEVEL") or "INFO").upper(),

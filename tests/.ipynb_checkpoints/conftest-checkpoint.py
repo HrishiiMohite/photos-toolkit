@@ -21,7 +21,7 @@ from photos_toolkit_mcp_server.core.db import Database
 def isolated_data_dir(tmp_path, monkeypatch):
     """Every test gets its own empty app-data folder, never the real one."""
     monkeypatch.setenv("PHOTOS_TOOLKIT_DATA_DIR", str(tmp_path / "app-data"))
-    for name in ("CACHE_DIR", "LOG_DIR", "REPORTS_DIR", "ALBUMS_DIR"):
+    for name in ("CACHE_DIR", "LOG_DIR", "REPORTS_DIR", "ALBUMS_DIR", "CROPS_DIR"):
         monkeypatch.delenv(f"PHOTOS_TOOLKIT_{name}", raising=False)
     get_settings.cache_clear()
     yield

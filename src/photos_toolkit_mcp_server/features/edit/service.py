@@ -149,13 +149,25 @@ def _find(ctx, folder, min_score, min_removed, max_shown, progress) -> FindScree
     )
 
 
+def effective_box(row) -> tuple[list[int], bool]:
+    """The box that will be cropped, and whether it is the person's own: their own box if they set one,
+    else the candidate they selected (the first, by default)."""
+    if row["box_override"]:
+        return list(json.loads(row["box_override"])), True
+    candidates = json.loads(row["candidates"])
+    chosen = candidates[min(row["chosen"], len(candidates) - 1)]
+    return [chosen["left"], chosen["top"], chosen["right"], chosen["bottom"]], False
+
+
 def to_proposal(row) -> ScreenshotProposal:
+    box, adjusted = effective_box(row)
     return ScreenshotProposal(
         proposal_id=row["id"], photo_id=row["photo_id"], path=row["path"], name=Path(row["path"]).name,
         image_width=row["image_width"], image_height=row["image_height"],
         screenshot_score=row["screenshot_score"], reasons=json.loads(row["reasons"]),
         confidence=row["confidence"], removed_fraction=round(row["removed_fraction"], 3),
         candidates=[CropCandidate(**c) for c in json.loads(row["candidates"])], status=row["status"],
+        chosen=row["chosen"], box=box, box_adjusted=adjusted, output_path=row["output_path"],
     )
 
 

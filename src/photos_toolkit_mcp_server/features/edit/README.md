@@ -8,10 +8,11 @@ Edits photos, always by writing a NEW file. First job: crop phone screenshots to
 |---|---|---|
 | E1 | `detect.py`: finds the picture inside a screenshot (pure Pillow + numpy); `models.py`: `CropCandidate` | done |
 | E2 | Pick out which scanned photos are screenshots; store proposals; tool `edit_find_screenshots` | done |
-| E3 | Review and apply tools (`edit_apply_crops` needs `dry_run=false` AND `confirm=true`) | next |
-| E4-E6 | Client commands, web page card, docs | planned |
+| E3 | `review.py`, `apply.py`, `crop.py`; tools `edit_list_proposals`, `edit_preview_crop`, `edit_update_proposal`, `edit_apply_crops` (needs `dry_run=false` AND `confirm=true`); migration v5; `PHOTOS_TOOLKIT_CROPS_DIR` | done |
+| E4-E6 | Friendlier client review, web page card, docs | next |
 
-Registered tools: `edit_find_screenshots` (proposes only; it crops nothing and writes no image).
+Registered tools: `edit_find_screenshots`, `edit_list_proposals`, `edit_preview_crop`, `edit_update_proposal`, `edit_apply_crops`.
+Only `edit_apply_crops` writes image files, and only new ones, in the crops folder.
 
 ## Rules for this feature
 

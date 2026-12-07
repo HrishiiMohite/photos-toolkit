@@ -162,7 +162,60 @@ def _find_screenshots(d: dict) -> list[str]:
     if d["truncated"]:
         lines.append(f"Showing {d['shown']} of {d['proposals']}. Use --max-shown to see more.")
     return lines
-    
+
+def _proposal_line(p: dict) -> list[str]:
+    mark = "sure " if p["confidence"] == "sure" else "CHECK"
+    box = p["box"]
+    rows = f"rows {box[1]}-{box[3]}" + ("" if box[0] == 0 and box[2] == p["image_width"] else f", columns {box[0]}-{box[2]}")
+    cut = 1 - (box[2] - box[0]) * (box[3] - box[1]) / (p["image_width"] * p["image_height"])
+    lines = [f"[{p['proposal_id']}] {p['status']:<8} {mark}  {p['name']}  {p['image_width']}x{p['image_height']}  "
+             f"crop {rows}  (cuts away {cut:.0%}){'  YOUR BOX' if p['box_adjusted'] else ''}"]
+    if p["status"] != "applied" and len(p["candidates"]) > 1:
+        lines.append(f"         {len(p['candidates']) - 1} alternative(s): use --candidate 2 and up")
+    if p.get("output_path"):
+        lines.append(f"         cropped copy: {p['output_path']}")
+    return lines
+
+
+def _proposals(d: dict) -> list[str]:
+    c = d["counts"]
+    lines = [f"{d['total']} proposal(s) shown by this filter. All: {c['proposed']} waiting, {c['approved']} approved, "
+             f"{c['rejected']} rejected, {c['applied']} cropped.", ""]
+    for p in d["proposals"]:
+        lines += _proposal_line(p)
+    return lines
+
+
+def _crop_preview(d: dict) -> list[str]:
+    left, top, right, bottom = d["box"]
+    return [f"Proposal {d['proposal_id']} ({d['name']}): crop rows {top}-{bottom}, columns {left}-{right}",
+            f"  result {d['crop_width']}x{d['crop_height']} from {d['image_width']}x{d['image_height']} "
+            f"(cuts away {d['removed_fraction']:.0%})"]
+
+
+def _update_proposal(d: dict) -> list[str]:
+    lines = [f"Updated {len(d['updated'])} proposal(s):", ""]
+    for p in d["updated"]:
+        lines += _proposal_line(p)
+    c = d["counts"]
+    lines += ["", f"Now: {c['proposed']} waiting, {c['approved']} approved, {c['rejected']} rejected, {c['applied']} cropped."]
+    return lines
+
+
+def _crop(d: dict) -> list[str]:
+    header = (f"PLAN (nothing written yet): {d['planned']} approved screenshot(s), folder {d['output_dir']}"
+              if d["dry_run"] else
+              f"Wrote {d['written']} file(s) in {d['output_dir']}. Skipped {d['skipped']}, failed {d['failed']}.")
+    lines = [header, ""]
+    for i in d["items"]:
+        if i["status"] in ("new", "written"):
+            lines.append(f"  {i['status']:<8} {i['name']}  ->  {i['target_path']}")
+        else:
+            lines.append(f"  {i['status']:<8} {i['name']}  ({i['reason']})")
+    if d["dry_run"]:
+        lines.append("\nRun the same command with --yes to write these files. Originals are never changed.")
+    return lines
+
 def _tools(d: dict) -> list[str]:
     width = max((len(t["name"]) for t in d["tools"]), default=10)
     lines = []
@@ -183,8 +236,9 @@ def _resources(d: dict) -> list[str]:
 FORMATTERS = {
     "setup": _setup, "bootstrap": _bootstrap, "scan": _scan, "status": _status, "find": _find,
     "groups": _groups, "preview": _preview, "savings": _savings, "suggest-albums": _suggest,
-    "create-albums": _create, "report": _report, "tools": _tools, "prompts": _prompts, "resources": _resources,
-    "find-screenshots": _find_screenshots,
+    "create-albums": _create, "report": _report, "find-screenshots": _find_screenshots,
+    "proposals": _proposals, "crop-preview": _crop_preview, "update-proposal": _update_proposal, "crop": _crop,
+    "tools": _tools, "prompts": _prompts, "resources": _resources,
 }
 
 

@@ -128,6 +128,11 @@ MIGRATIONS: list[str] = [
     );
     CREATE INDEX idx_edit_proposals_run ON edit_proposals(run_id, confidence);
     """,
+    # Version 5: remember where an approved crop was written (edit feature).
+    """
+    ALTER TABLE edit_proposals ADD COLUMN output_path TEXT;
+    ALTER TABLE edit_proposals ADD COLUMN applied_at TEXT;
+    """,
 ]
 
 LATEST_VERSION = len(MIGRATIONS)
