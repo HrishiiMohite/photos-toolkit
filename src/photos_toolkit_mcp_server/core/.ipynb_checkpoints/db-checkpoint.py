@@ -6,10 +6,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
-# Each entry upgrades the database by one version. NEVER edit an old entry;
-# add a new one at the end instead.
 MIGRATIONS: list[str] = [
-    # Version 1: photos and scan history
     """
     CREATE TABLE photos (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -41,7 +38,7 @@ MIGRATIONS: list[str] = [
         failed INTEGER NOT NULL DEFAULT 0
     );
     """,
-    
+
     # Version 2: results of the last match search (one run is kept at a time)
     """
     CREATE TABLE match_runs (
@@ -77,7 +74,7 @@ MIGRATIONS: list[str] = [
     );
     CREATE INDEX idx_match_members_photo ON match_members(photo_id);
     """,
-    
+
     # Version 3: a history of exported reports (the files themselves live wherever the person chose)
     """
     CREATE TABLE reports (
@@ -92,7 +89,7 @@ MIGRATIONS: list[str] = [
         file_bytes INTEGER NOT NULL
     );
     """,
-    
+
     # Version 4: screenshot crop proposals (the edit feature). Only the latest run is kept, like match_runs.
     """
     CREATE TABLE edit_runs (
@@ -133,19 +130,26 @@ MIGRATIONS: list[str] = [
     ALTER TABLE edit_proposals ADD COLUMN output_path TEXT;
     ALTER TABLE edit_proposals ADD COLUMN applied_at TEXT;
     """,
+    # Version 6: fingerprints of each photo turned 90/180/270 degrees (rotation matching).
+    # NULL means "not computed yet" (photos scanned earlier): library_rehash_photos fills them in.
+    """
+    ALTER TABLE photos ADD COLUMN phash_r90 TEXT;
+    ALTER TABLE photos ADD COLUMN phash_r180 TEXT;
+    ALTER TABLE photos ADD COLUMN phash_r270 TEXT;
+    ALTER TABLE photos ADD COLUMN dhash_r90 TEXT;
+    ALTER TABLE photos ADD COLUMN dhash_r180 TEXT;
+    ALTER TABLE photos ADD COLUMN dhash_r270 TEXT;
+    """,
 ]
 
 LATEST_VERSION = len(MIGRATIONS)
 
 
 class Database:
-    """Thin wrapper around one SQLite file. Opens a fresh connection per operation."""
-
     def __init__(self, path: Path) -> None:
         self.path = path
 
     def connect(self) -> sqlite3.Connection:
-        """Open a connection with safe settings. Rows behave like dictionaries."""
         self.path.parent.mkdir(parents=True, exist_ok=True)
         conn = sqlite3.connect(self.path, timeout=10)
         conn.row_factory = sqlite3.Row
@@ -156,7 +160,6 @@ class Database:
 
     @contextmanager
     def session(self) -> Iterator[sqlite3.Connection]:
-        """Commit if the block succeeds, roll back if it raises, always close."""
         conn = self.connect()
         try:
             yield conn
@@ -172,7 +175,6 @@ class Database:
             return int(conn.execute("PRAGMA user_version").fetchone()[0])
 
     def initialize(self) -> int:
-        """Create or upgrade the schema. Safe to call every time. Returns the version."""
         with self.session() as conn:
             current = int(conn.execute("PRAGMA user_version").fetchone()[0])
             if current > LATEST_VERSION:
@@ -183,8 +185,7 @@ class Database:
             for version in range(current + 1, LATEST_VERSION + 1):
                 try:
                     conn.executescript(
-                        f"BEGIN;\n{MIGRATIONS[version - 1]}\n"
-                        f"PRAGMA user_version = {version};\nCOMMIT;"
+                        f"BEGIN;\n{MIGRATIONS[version - 1]}\nPRAGMA user_version = {version};\nCOMMIT;"
                     )
                 except sqlite3.Error:
                     conn.rollback()

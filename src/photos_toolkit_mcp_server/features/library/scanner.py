@@ -59,6 +59,8 @@ def read_photo(item: SourceItem) -> PhotoRecord | str:
         return PhotoRecord(
             path=str(item.path), size=item.size, mtime_ns=item.mtime_ns,
             sha256=fp.sha256, phash=fp.phash, dhash=fp.dhash,
+            phash_rot=list(fp.rotated.phash) if fp.rotated else None,
+            dhash_rot=list(fp.rotated.dhash) if fp.rotated else None,
             width=fp.width, height=fp.height, format=fp.format,
             taken_at=taken_at, taken_at_source=taken_source,
             original_name=item.original_name, is_edited=item.is_edited,
@@ -188,10 +190,16 @@ def _scan(
         )
     if refresh:
         notes.append(f"{len(refresh)} photo(s) already in the index got their date from a Takeout sidecar.")
-    
+
+    with ctx.db.session() as conn:
+        missing = store.count_missing_rotation(conn)
+    if missing:
+        notes.append(f"{missing} indexed photo(s) have no rotation fingerprints yet. They are only needed for "
+                     "a rotation search: run library_rehash_photos (command: rehash) to add them.")
+
     if not hit_limit and (scanned or skipped_cached):
         notes.append("Next step: run match_find_groups to look for duplicate and look-alike photos.")
-    
+
     result = ScanResult(
         folder=str(root), source=source.name, images_found=len(items), scanned=scanned,
         skipped_cached=skipped_cached, metadata_updated=len(refresh),

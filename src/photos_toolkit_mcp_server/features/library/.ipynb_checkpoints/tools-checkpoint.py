@@ -9,9 +9,10 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 
 from ...core.context import AppContext
-from ...core.models import LibraryStatus, ScanResult
+from ...core.models import LibraryStatus, RehashResult, ScanResult
 from ...sources.base import SourceError
 from . import store
+from .rehash import run_rehash
 from .scanner import ScanBusyError, run_scan
 
 
@@ -73,3 +74,30 @@ def register_tools(mcp: MCPServer, ctx: AppContext) -> None:
     def library_get_status() -> LibraryStatus:
         """Report index statistics."""
         return get_status(ctx)
+
+    @mcp.tool(
+        name="library_rehash_photos",
+        description=(
+            "Add rotation fingerprints to photos that were scanned before the rotation search existed. "
+            "A rotation search (match_find_groups with rotations=true) needs them to recognise copies of a "
+            "photo that were turned 90, 180 or 270 degrees. Photos scanned now already have them. It only "
+            "READS photos (never changes them) and is resumable: run it again to continue, or use `limit` "
+            "to do a few at a time. Photos that changed since their scan are skipped (scan them again)."
+        ),
+        annotations=ToolAnnotations(
+            readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False
+        ),
+    )
+    async def library_rehash_photos(request: Context, limit: int | None = None) -> RehashResult:
+        """Fill in missing rotation fingerprints."""
+        loop = asyncio.get_running_loop()
+
+        def report(done: int, total: int, message: str) -> None:
+            asyncio.run_coroutine_threadsafe(request.report_progress(done, total, message), loop)
+
+        try:
+            result = await asyncio.to_thread(run_rehash, ctx, limit, report)
+        except (ScanBusyError, ValueError) as exc:
+            raise ToolError(str(exc)) from exc
+        await asyncio.sleep(0)
+        return result

@@ -69,6 +69,15 @@ def _scan(d: dict) -> list[str]:
     return lines
 
 
+def _rehash(d: dict) -> list[str]:
+    lines = [f"{d['updated']} photo(s) got rotation fingerprints ({d['remaining']} still without), "
+             f"in {d['elapsed_seconds']}s."]
+    if d["skipped_changed"]:
+        lines.append(f"{d['skipped_changed']} changed on disk since the scan and were skipped.")
+    lines += [f"  warning: {w}" for w in d["warnings"]]
+    return lines
+
+
 def _status(d: dict) -> list[str]:
     if not d["total_photos"]:
         return ["The index is empty. Run: scan FOLDER"]
@@ -146,6 +155,7 @@ def _report(d: dict) -> list[str]:
             f"{d['groups_exported']} of {d['groups_total']} group(s), {d['files_removable']} file(s) / "
             f"{d['readable']} could go. File size {human_bytes(d['file_bytes'])}."]
 
+
 def _crop_text(c: dict, width: int) -> str:
     sides = "" if c["left"] == 0 and c["right"] == width else f", columns {c['left']}-{c['right']}"
     return f"rows {c['top']}-{c['bottom']}{sides}"
@@ -167,7 +177,7 @@ def _find_screenshots(d: dict) -> list[str]:
         lines += ["", "Next: 'review' to look at them one by one, or 'approve --all-sure' to approve the sure ones.",
                   "The number after 'id' is what you use in approve, reject and crop-preview. It changes every search."]
     return lines
-        
+
 
 def _proposal_line(p: dict) -> list[str]:
     mark = "sure " if p["confidence"] == "sure" else "CHECK"
@@ -222,6 +232,7 @@ def _crop(d: dict) -> list[str]:
         lines.append("\nRun the same command with --yes to write these files. Originals are never changed.")
     return lines
 
+
 def _tools(d: dict) -> list[str]:
     width = max((len(t["name"]) for t in d["tools"]), default=10)
     lines = []
@@ -240,11 +251,11 @@ def _resources(d: dict) -> list[str]:
 
 
 FORMATTERS = {
-    "setup": _setup, "bootstrap": _bootstrap, "scan": _scan, "status": _status, "find": _find,
+    "setup": _setup, "bootstrap": _bootstrap, "scan": _scan, "status": _status, "rehash": _rehash, "find": _find,
     "groups": _groups, "preview": _preview, "savings": _savings, "suggest-albums": _suggest,
     "create-albums": _create, "report": _report, "find-screenshots": _find_screenshots,
-    "proposals": _proposals, "crop-preview": _crop_preview, "update-proposal": _update_proposal,
-    "approve": _update_proposal, "reject": _update_proposal, "undo": _update_proposal, "crop": _crop,
+    "proposals": _proposals, "crop-preview": _crop_preview, "update-proposal": _update_proposal, "approve": _update_proposal, "reject": _update_proposal,
+    "undo": _update_proposal, "crop": _crop,
     "tools": _tools, "prompts": _prompts, "resources": _resources,
 }
 

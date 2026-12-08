@@ -10,8 +10,6 @@ TakenAtSource = Literal["sidecar", "exif", "file"]
 
 
 class PhotoRecord(BaseModel):
-    """One indexed photo, as stored in the database."""
-
     id: int | None = None
     path: str
     size: int = Field(description="File size in bytes")
@@ -19,6 +17,10 @@ class PhotoRecord(BaseModel):
     sha256: str
     phash: str = Field(description="64-bit perceptual hash as 16 hex characters")
     dhash: str = Field(description="64-bit difference hash as 16 hex characters")
+    phash_rot: list[str] | None = Field(
+        default=None, description="pHash of the photo turned 90, 180, 270 degrees counter-clockwise")
+    dhash_rot: list[str] | None = Field(
+        default=None, description="dHash of the photo turned 90, 180, 270 degrees counter-clockwise")
     width: int
     height: int
     format: str
@@ -64,9 +66,24 @@ class LibraryStatus(BaseModel):
         default_factory=dict, description="How many dates came from sidecar, exif or file time"
     )
     edited_copies: int = Field(0, description="Photos that are Google's '-edited' versions")
+    without_rotation_hashes: int = Field(
+        0, description="Photos scanned before rotation fingerprints existed (run library_rehash_photos)")
     earliest_taken_at: datetime | None = None
     latest_taken_at: datetime | None = None
     last_scan_at: datetime | None = None
     last_scan_folder: str | None = None
     database_path: str = ""
+    notes: list[str] = Field(default_factory=list)
+
+
+class RehashResult(BaseModel):
+    """What library_rehash_photos returns."""
+
+    missing_before: int = Field(0, description="Photos that had no rotation fingerprints when it started")
+    updated: int = Field(0, description="Photos that now have rotation fingerprints")
+    skipped_changed: int = Field(0, description="Photos whose file changed since the scan (scan them again)")
+    failed: int = 0
+    remaining: int = Field(0, description="Photos still without rotation fingerprints")
+    elapsed_seconds: float = 0.0
+    warnings: list[str] = Field(default_factory=list)
     notes: list[str] = Field(default_factory=list)

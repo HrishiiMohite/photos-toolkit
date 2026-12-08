@@ -28,7 +28,7 @@ class CommandError(Exception):
 class Param:
     name: str                      # --max-distance on the command line, or a positional name
     tool_arg: str                  # argument name of the tool
-    type: str = "str"              # str | int | float | ints | flag (sets True) | noflag (sets False)    
+    type: str = "str"              # str | int | float | ints | flag (sets True) | noflag (sets False)
     positional: bool = False
     required: bool = False
     choices: tuple[str, ...] | None = None
@@ -53,8 +53,10 @@ def _albums_confirm(args: dict[str, Any]) -> dict[str, Any]:
     confirmed = bool(args.get("confirm"))
     return {**args, "confirm": confirmed, "dry_run": not confirmed}
 
+
 def _status(value: str) -> Callable[[dict[str, Any]], dict[str, Any]]:
     return lambda args: {**args, "status": value}
+
 
 OUTPUT_DIR = Param("output-dir", "output_dir", help="Full path of the folder to write into (default: the toolkit's own folder)")
 
@@ -66,6 +68,9 @@ COMMANDS: tuple[Command, ...] = (
         Param("limit", "limit", "int", help="Read at most this many new photos (try 50 first)"),
         Param("no-recursive", "recursive", "noflag", help="Do not look inside sub-folders"),
         Param("source", "source", choices=("auto", "takeout", "folder"), help="Force how the folder is read (default: auto)"),
+    )),
+    Command("rehash", "library_rehash_photos", "Add rotation fingerprints to photos scanned earlier (for rotation search).", (
+        Param("limit", "limit", "int", help="Do at most this many photos (run again to continue)"),
     )),
     Command("status", "library_get_status", "Show what is in the photo index."),
     Command("find", "match_find_groups", "Find duplicate and look-alike photos.", (
@@ -153,7 +158,6 @@ COMMANDS: tuple[Command, ...] = (
     Command("review", None, "Walk through the waiting proposals one by one: look, approve or adjust, then crop.", (
         Param("no-open", "no_open", "flag", help="Do not open the pictures; only print the details"),
     )),
-    
     # ---- answered by the client itself ----
     Command("tools", None, "List the tools the server offers."),
     Command("prompts", None, "List the server's ready-made prompts."),
