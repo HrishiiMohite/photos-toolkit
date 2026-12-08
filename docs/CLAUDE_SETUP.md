@@ -99,7 +99,7 @@ Ask Claude, in your own words, for example:
 
 > Plan album folders for the similar photos in `~/Pictures/albums-test`. Only a dry run.
 
-The ready-made prompts `match_review_groups`, `albums_organize_by_similarity` and `library_monthly_cleanup`
+The ready-made prompts `match_review_groups`, `albums_organize_by_similarity`, `library_monthly_cleanup` and `edit_crop_screenshots`
 are listed by the app next to the tools.
 
 ## Common errors

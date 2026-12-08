@@ -53,6 +53,8 @@ def _albums_confirm(args: dict[str, Any]) -> dict[str, Any]:
     confirmed = bool(args.get("confirm"))
     return {**args, "confirm": confirmed, "dry_run": not confirmed}
 
+def _status(value: str) -> Callable[[dict[str, Any]], dict[str, Any]]:
+    return lambda args: {**args, "status": value}
 
 OUTPUT_DIR = Param("output-dir", "output_dir", help="Full path of the folder to write into (default: the toolkit's own folder)")
 
@@ -134,6 +136,21 @@ COMMANDS: tuple[Command, ...] = (
         Param("ids", "proposal_ids", "ints", help="Only these approved proposals (default: all approved)"),
         Param("yes", "confirm", "flag", help="Write the files (without it only the plan is shown)"),
     ), asks_output_dir="crops", adjust=_albums_confirm),
+    Command("approve", "edit_update_proposal", "Approve crop proposals by id (or --all-sure). Crops nothing.", (
+        Param("ids", "proposal_ids", "ints", positional=True, help="Proposal ids: the number after 'id' in the lists"),
+        Param("all-sure", "all_sure", "flag", help="Approve every proposal with clear edges that is still waiting"),
+        Param("candidate", "candidate", "int", help="Use alternative number N for ONE proposal (1 = best guess)"),
+        Param("box", "box", "ints", help="Use your own box for ONE proposal: LEFT TOP RIGHT BOTTOM"),
+    ), adjust=_status("approved")),
+    Command("reject", "edit_update_proposal", "Reject crop proposals by id: they will not be cropped.", (
+        Param("ids", "proposal_ids", "ints", positional=True, required=True, help="Proposal ids"),
+    ), adjust=_status("rejected")),
+    Command("undo", "edit_update_proposal", "Put proposals back to 'waiting' (undo an approve or reject).", (
+        Param("ids", "proposal_ids", "ints", positional=True, required=True, help="Proposal ids"),
+    ), adjust=_status("proposed")),
+    Command("review", None, "Walk through the waiting proposals one by one: look, approve or adjust, then crop.", (
+        Param("no-open", "no_open", "flag", help="Do not open the pictures; only print the details"),
+    )),
     
     # ---- answered by the client itself ----
     Command("tools", None, "List the tools the server offers."),
@@ -183,9 +200,12 @@ def build_parser(allow_help: bool = True) -> argparse.ArgumentParser:
         for prm in cmd.params:
             kw: dict[str, Any] = {"help": prm.help or None}
             if prm.positional:
-                kw.update(nargs="*" if prm.type == "pairs" else (None if prm.required else "?"))
-                if prm.type in ("int", "float"):
-                    kw["type"] = int if prm.type == "int" else float
+                if prm.type in ("pairs", "ints"):
+                    kw.update(nargs="+" if prm.required else "*")      # "+" makes argparse insist on at least one
+                else:
+                    kw.update(nargs=None if prm.required else "?")
+                if prm.type in ("int", "float", "ints"):
+                    kw["type"] = float if prm.type == "float" else int
                 if prm.choices:
                     kw["choices"] = prm.choices
                 p.add_argument(prm.dest, **kw)
@@ -294,6 +314,8 @@ async def execute(client: PhotosToolkitClient, name: str, values: dict[str, Any]
         return {"text": await client.get_prompt(values["name"], arguments)}
     if name == "resource":
         return {"text": await client.read_resource(values["uri"])}
+    if name == "review":
+        raise CommandError("'review' asks you questions, so run it in a terminal: photos-toolkit-client review")
     if name == "call":
         return await client.call_tool(values["tool"], pairs_to_arguments(values.get("pairs")), progress=progress)
     raise CommandError(f"Command '{name}' is not implemented.")  # unreachable unless COMMANDS is edited badly

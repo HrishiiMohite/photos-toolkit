@@ -17,11 +17,13 @@ def human_bytes(n: float) -> str:
 
 
 def strip_thumbnails(value: Any) -> Any:
-    """Replace base64 thumbnails (huge) with a placeholder, anywhere in a result."""
+    """Replace base64 pictures (huge) with a placeholder, anywhere in a result."""
     if isinstance(value, dict):
         return {k: (THUMB_PLACEHOLDER if k == "thumbnail" and v else strip_thumbnails(v)) for k, v in value.items()}
     if isinstance(value, list):
         return [strip_thumbnails(v) for v in value]
+    if isinstance(value, str) and value.startswith("data:image/"):
+        return THUMB_PLACEHOLDER
     return value
 
 
@@ -154,21 +156,25 @@ def _find_screenshots(d: dict) -> list[str]:
     for p in d["proposals_shown"]:
         mark = "sure " if p["confidence"] == "sure" else "CHECK"
         first = p["candidates"][0]
-        lines.append(f"[{p['proposal_id']}] {mark}  {p['name']}  {p['image_width']}x{p['image_height']}  "
+        lines.append(f"id {p['proposal_id']}  {mark}  {p['name']}  {p['image_width']}x{p['image_height']}  "
                      f"crop {_crop_text(first, p['image_width'])}  (cuts away {p['removed_fraction']:.0%})")
         for number, alt in enumerate(p["candidates"][1:], start=2):
             lines.append(f"         alternative #{number}: {_crop_text(alt, p['image_width'])}")
         lines.append(f"         {p['path']}")
     if d["truncated"]:
         lines.append(f"Showing {d['shown']} of {d['proposals']}. Use --max-shown to see more.")
+    if d["proposals"]:
+        lines += ["", "Next: 'review' to look at them one by one, or 'approve --all-sure' to approve the sure ones.",
+                  "The number after 'id' is what you use in approve, reject and crop-preview. It changes every search."]
     return lines
+        
 
 def _proposal_line(p: dict) -> list[str]:
     mark = "sure " if p["confidence"] == "sure" else "CHECK"
     box = p["box"]
     rows = f"rows {box[1]}-{box[3]}" + ("" if box[0] == 0 and box[2] == p["image_width"] else f", columns {box[0]}-{box[2]}")
     cut = 1 - (box[2] - box[0]) * (box[3] - box[1]) / (p["image_width"] * p["image_height"])
-    lines = [f"[{p['proposal_id']}] {p['status']:<8} {mark}  {p['name']}  {p['image_width']}x{p['image_height']}  "
+    lines = [f"id {p['proposal_id']}  {p['status']:<8} {mark}  {p['name']}  {p['image_width']}x{p['image_height']}  "
              f"crop {rows}  (cuts away {cut:.0%}){'  YOUR BOX' if p['box_adjusted'] else ''}"]
     if p["status"] != "applied" and len(p["candidates"]) > 1:
         lines.append(f"         {len(p['candidates']) - 1} alternative(s): use --candidate 2 and up")

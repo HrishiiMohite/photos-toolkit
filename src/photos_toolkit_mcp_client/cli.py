@@ -8,7 +8,7 @@ from typing import Any
 from .client import PhotosToolkitClient, ToolCallError
 from .commands import BY_NAME, GLOBAL_KEYS, CommandError, build_parser, execute
 from .formatting import format_result, to_json
-
+from .review import open_in_viewer, run_review
 
 class ProgressPrinter:
     """Shows scan progress on stderr: one updating line in a terminal, a line per 10% otherwise."""
@@ -83,6 +83,12 @@ async def _run(ns: Any) -> int:
     try:
         async with PhotosToolkitClient(data_dir=ns.data_dir, verbose=ns.verbose) as client:
             try:
+                if cmd.name == "review":
+                    if not interactive:
+                        print("Error: 'review' asks you questions, so run it in a terminal "
+                              "(without --json or --no-input).", file=sys.stderr)
+                        return 2
+                    return await run_review(client, ask=ask, show=None if values.get("no_open") else open_in_viewer)
                 if cmd.name == "create-albums":
                     return await _create_albums(client, values, ns, interactive)
                 data = await execute(client, cmd.name, values, progress=progress)
