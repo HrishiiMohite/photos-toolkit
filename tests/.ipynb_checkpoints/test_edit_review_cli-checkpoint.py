@@ -186,7 +186,8 @@ def test_the_whole_flow_with_short_commands(phone, tmp_path, capsys):
     assert code == 0 and "id " in out and "[" not in out.split("Next:")[0].splitlines()[2] and "Next: 'review'" in out
     code, out, _ = cli_run("proposals", "--confidence", "check")
     story_id = int(out.split("id ")[1].split()[0])
-    assert cli_run("approve", "--all-sure")[0] == 0
+    code, out, _ = cli_run("approve", "--all-sure")
+    assert code == 0 and "Updated 2 proposal(s)" in out and not out.lstrip().startswith("{")      # readable text, not JSON
     assert cli_run("approve", str(story_id), "--candidate", "2")[0] == 0
     code, out, _ = cli_run("proposals", "--status", "approved")
     assert out.count("approved") >= 3 and "waiting" in out

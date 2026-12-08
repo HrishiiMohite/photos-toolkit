@@ -71,7 +71,7 @@ def _checked_box(row, box: list[int]) -> list[int]:
 
 
 def preview_crop(ctx: AppContext, proposal_id: int, candidate: int | None = None, box: list[int] | None = None,
-                 max_side: int = 480) -> PreviewCropResult:
+                 max_side: int = 480, outline: bool = True) -> PreviewCropResult:
     if candidate is not None and box is not None:
         raise EditError("Give either candidate or box, not both.")
     with ctx.db.session() as conn:
@@ -94,9 +94,11 @@ def preview_crop(ctx: AppContext, proposal_id: int, candidate: int | None = None
     before.thumbnail((max_side, max_side))
     scale = before.width / loaded.width
     line = max(2, round(max_side / 160))
-    ImageDraw.Draw(before).rectangle(
-        [left * scale, top * scale, right * scale - 1, bottom * scale - 1], outline=(255, 40, 40), width=line
-    )
+    if outline:                                   # the web page draws its own box, so it asks for a clean picture
+        line = max(2, round(max_side / 160))
+        ImageDraw.Draw(before).rectangle(
+            [left * scale, top * scale, right * scale - 1, bottom * scale - 1], outline=(255, 40, 40), width=line
+        )
     after.thumbnail((max_side, max_side))
     crop_w, crop_h = right - left, bottom - top
     return PreviewCropResult(

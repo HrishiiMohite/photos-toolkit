@@ -16,7 +16,7 @@ it writes (its index, thumbnails, albums, reports) is new files in folders you c
 |---|---|---|---|
 | MCP server | `photos_toolkit_mcp_server` | `photos-toolkit-server` | The engine, speaking the Model Context Protocol over stdio. AI assistants and the other two parts use it. |
 | MCP client and CLI | `photos_toolkit_mcp_client` | `photos-toolkit-client` | Terminal commands (`scan`, `find`, ...) and a Python client for scripts. |
-| Web app | `photos_toolkit_user` | `photos-toolkit-web` | A local web page: scan, find, thumbnails side by side, albums and reports. |
+| Web app | `photos_toolkit_user` | `photos-toolkit-web` | A local web page: scan, find, thumbnails side by side, albums and reports, cropping screenshots |
 
 ## Quick start
 
@@ -92,8 +92,8 @@ To use the server from Claude, register it once; the tested steps for Claude Cod
 claude mcp add --scope user photos-toolkit -- uv run --directory /FULL/PATH/TO/photos-toolkit photos-toolkit-server
 ```
 
-Other guides: [Google Takeout export](docs/TAKEOUT.md) and the
-[end-to-end demo and real-data checklist](docs/DEMO.md) (`scripts/make_demo_photos.py` makes a safe practice folder).
+Other guides: [cropping screenshots](docs/SCREENSHOTS.md), [Google Takeout export](docs/TAKEOUT.md) and the
+[end-to-end demo and real-data checklist](docs/DEMO.md) (`scripts/make_demo_photos.py` and `scripts/make_demo_screenshots.py` make safe practice folders).
 
 ## Where things go (and how to change it)
 

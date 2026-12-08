@@ -123,6 +123,8 @@ COMMANDS: tuple[Command, ...] = (
         Param("proposal_id", "proposal_id", "int", positional=True, required=True, help="A proposal id from 'find-screenshots' or 'proposals'"),
         Param("candidate", "candidate", "int", help="Try alternative number N (1 = best guess)"),
         Param("box", "box", "ints", help="Try your own box: LEFT TOP RIGHT BOTTOM in pixels"),
+        Param("max-side", "max_side", "int", help="Size of the pictures in pixels (128-1200)"),
+        Param("no-outline", "outline", "noflag", help="Do not draw the red box on the 'before' picture"),
     )),
     Command("update-proposal", "edit_update_proposal", "Approve, reject or adjust proposals. Crops nothing.", (
         Param("ids", "proposal_ids", "ints", help="The proposal ids to change"),

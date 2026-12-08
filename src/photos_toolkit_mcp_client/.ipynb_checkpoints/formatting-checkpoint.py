@@ -243,7 +243,8 @@ FORMATTERS = {
     "setup": _setup, "bootstrap": _bootstrap, "scan": _scan, "status": _status, "find": _find,
     "groups": _groups, "preview": _preview, "savings": _savings, "suggest-albums": _suggest,
     "create-albums": _create, "report": _report, "find-screenshots": _find_screenshots,
-    "proposals": _proposals, "crop-preview": _crop_preview, "update-proposal": _update_proposal, "crop": _crop,
+    "proposals": _proposals, "crop-preview": _crop_preview, "update-proposal": _update_proposal,
+    "approve": _update_proposal, "reject": _update_proposal, "undo": _update_proposal, "crop": _crop,
     "tools": _tools, "prompts": _prompts, "resources": _resources,
 }
 

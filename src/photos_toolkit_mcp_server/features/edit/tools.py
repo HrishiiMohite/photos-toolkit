@@ -91,7 +91,8 @@ def register_tools(mcp: MCPServer, ctx: AppContext) -> None:
             "screenshot with the crop outlined in red ('before') and the cropped result ('after'), as base64 "
             "JPEG data URIs. By default it previews the box currently selected for the proposal. To try "
             "something else give candidate (1 = the best guess, 2 and up = the alternatives) or box "
-            "([left, top, right, bottom] pixels, right and bottom exclusive). Read-only: nothing is saved "
+            "([left, top, right, bottom] pixels, right and bottom exclusive). outline=false returns the "
+            "'before' picture without the red outline. Read-only: nothing is saved and nothing is changed."
             "and nothing is changed."
         ),
         annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False),
@@ -101,10 +102,11 @@ def register_tools(mcp: MCPServer, ctx: AppContext) -> None:
         candidate: Annotated[int | None, Field(ge=1, le=10)] = None,
         box: Annotated[list[int] | None, Field(min_length=4, max_length=4)] = None,
         max_side: Annotated[int, Field(ge=128, le=1200)] = 480,
+        outline: bool = True,
     ) -> PreviewCropResult:
         """Preview a crop."""
         try:
-            return await asyncio.to_thread(review.preview_crop, ctx, proposal_id, candidate, box, max_side)
+            return await asyncio.to_thread(review.preview_crop, ctx, proposal_id, candidate, box, max_side, outline)
         except EditError as exc:
             raise ToolError(str(exc)) from exc
 

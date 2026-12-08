@@ -70,6 +70,11 @@ uv run photos-toolkit-client create-albums          # asks where, shows a plan, 
 uv run photos-toolkit-client report --output-dir ~/Documents/photo-reports
 uv run photos-toolkit-client --help
 ```
+## Cropping screenshots
+
+To cut phone screenshots down to just the picture (new files; originals untouched), see
+[docs/SCREENSHOTS.md](SCREENSHOTS.md). In the page it is the card **4. Crop screenshots**; in the terminal use
+`find-screenshots`, `review` and `crop`.
 
 ## 6. When something goes wrong
 

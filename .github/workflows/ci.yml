@@ -47,3 +47,17 @@ jobs:
           uv run photos-toolkit-client tools --no-input
           uv run photos-toolkit-web --help
           uv run python -c "from importlib.resources import files; import photos_toolkit_user; assert files(photos_toolkit_user).joinpath('static/index.html').is_file()"
+
+      - name: Smoke test the screenshot cropper on made-up screenshots
+        shell: bash
+        env:
+          PHOTOS_TOOLKIT_DATA_DIR: ${{ runner.temp }}/photos-toolkit-shots-data
+        run: |
+          uv run python scripts/make_demo_screenshots.py "${{ runner.temp }}/shots"
+          uv run photos-toolkit-client scan --no-input "${{ runner.temp }}/shots"
+          uv run photos-toolkit-client find-screenshots --no-input "${{ runner.temp }}/shots"
+          uv run photos-toolkit-client approve --no-input --all-sure
+          uv run photos-toolkit-client crop --no-input --output-dir "${{ runner.temp }}/crops"
+          uv run photos-toolkit-client crop --no-input --output-dir "${{ runner.temp }}/crops" --yes
+          test "$(ls "${{ runner.temp }}/crops" | wc -l)" -eq 2
+

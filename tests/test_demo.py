@@ -57,3 +57,51 @@ def test_demo_end_to_end_auto_falls_back_to_similar_and_writes_a_report(tmp_path
     assert code == 0 and "PLAN (nothing created yet)" in out
     assert not albums.exists() or not any(albums.iterdir())
     assert len(list(photos.iterdir())) == 11          # the originals are untouched
+
+
+SHOTS_SCRIPT = SCRIPT.parent / "make_demo_screenshots.py"
+
+
+def load_shots_script():
+    spec = importlib.util.spec_from_file_location("make_demo_screenshots", SHOTS_SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_demo_screenshots_script_refuses_a_folder_that_is_not_empty(tmp_path, capsys):
+    (tmp_path / "x.txt").write_text("hi")
+    assert load_shots_script().main([str(tmp_path)]) == 1
+    assert "not empty" in capsys.readouterr().err
+
+
+def test_demo_screenshots_end_to_end_crops_only_the_approved_screenshots(tmp_path, capsys):
+    import hashlib
+    from PIL import Image
+
+    shots, crops = tmp_path / "shots", tmp_path / "crops"
+    made = load_shots_script().make(shots)
+    assert len(made) == 6
+    before = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in made}
+
+    assert cli_run(capsys, "scan", str(shots))[0] == 0
+    code, out, _ = cli_run(capsys, "find-screenshots", str(shots))
+    assert code == 0 and "4 look like screenshots" in out
+    assert "Proposed crops for 3 (2 with clear edges, 1 to check)" in out
+
+    code, out, _ = cli_run(capsys, "approve", "--all-sure")
+    assert code == 0 and "2 approved" in out
+
+    code, out, _ = cli_run(capsys, "crop", "--output-dir", str(crops))          # dry run
+    assert code == 0 and "PLAN (nothing written yet)" in out
+    assert not crops.exists() or not any(crops.iterdir())
+
+    code, out, _ = cli_run(capsys, "crop", "--output-dir", str(crops), "--yes")
+    assert code == 0 and "Wrote 2 file(s)" in out
+    names = sorted(p.name for p in crops.iterdir())
+    assert names == ["Screenshot_2026-01-05-quote-cropped.jpg", "Screenshot_2026-01-06-meme-cropped.jpg"]
+    for p in crops.iterdir():
+        with Image.open(p) as img:
+            assert img.size == (720, 898)
+
+    assert {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in shots.iterdir()} == before   # originals untouched

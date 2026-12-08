@@ -80,7 +80,15 @@ class RunRequest(BaseModel):
 class LineRequest(BaseModel):
     line: str
 
+class CropUpdate(BaseModel):
+    """A decision about crop proposals. Only records the decision; nothing is cropped."""
 
+    proposal_ids: list[int] | None = None
+    all_sure: bool = False
+    status: str | None = None
+    candidate: int | None = None
+    box: list[int] | None = None
+    
 def _check_values(command: str, values: dict[str, Any]) -> None:
     cmd = BY_NAME.get(command)
     if cmd is None:
@@ -219,6 +227,28 @@ def create_app(port: int = DEFAULT_PORT, extra_allowed_hosts: set[str] | None = 
     async def preview(group_id: int, thumbnail_size: int = 160):
         return await quick("preview", {"group_id": group_id, "thumbnail_size": min(max(thumbnail_size, 64), 512)})
 
+    # ---------- cropping screenshots: reading and deciding (finding and writing go through /api/run) ----------
+
+    @app.get("/api/crops")
+    async def crops(status: str | None = None, confidence: str | None = None, offset: int = 0, limit: int = 20):
+        return await quick("proposals", {"status": status, "confidence": confidence,
+                                         "offset": max(offset, 0), "limit": min(max(limit, 1), 100)})
+
+    @app.get("/api/crops/{proposal_id}/preview")
+    async def crop_preview(proposal_id: int, candidate: int | None = None, box: str | None = None,
+                           max_side: int = 900, outline: bool = False):
+        try:
+            numbers = [int(part) for part in box.split(",")] if box else None
+        except ValueError:
+            return JSONResponse({"error": "box must be four whole numbers: left,top,right,bottom"}, 400)
+        return await quick("crop-preview", {"proposal_id": proposal_id, "candidate": candidate, "box": numbers,
+                                            "max_side": min(max(max_side, 128), 1200), "no_outline": not outline})
+
+    @app.post("/api/crops/update")
+    async def crops_update(body: CropUpdate):
+        return await quick("update-proposal", {"ids": body.proposal_ids, "all_sure": body.all_sure,
+                                               "status": body.status, "candidate": body.candidate, "box": body.box})
+        
     return app
 
 

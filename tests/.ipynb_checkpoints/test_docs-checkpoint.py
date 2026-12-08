@@ -36,3 +36,18 @@ def test_client_commands_named_in_the_guides_exist():
 def test_the_demo_guide_uses_the_script_that_exists():
     assert (ROOT / "scripts" / "make_demo_photos.py").is_file()
     assert "scripts/make_demo_photos.py" in (ROOT / "docs" / "DEMO.md").read_text(encoding="utf-8")
+
+
+def test_the_screenshot_guide_exists_is_linked_and_uses_real_commands_and_scripts():
+    guide = (ROOT / "docs" / "SCREENSHOTS.md").read_text(encoding="utf-8")
+    for name in ("find-screenshots", "review", "crop", "proposals", "crop-preview", "approve", "reject", "undo"):
+        assert name in BY_NAME and name in guide
+    assert "docs/SCREENSHOTS.md" in (ROOT / "README.md").read_text(encoding="utf-8")
+    assert "SCREENSHOTS.md" in (ROOT / "docs" / "USER_GUIDE.md").read_text(encoding="utf-8")
+    demo = (ROOT / "docs" / "DEMO.md").read_text(encoding="utf-8")
+    assert (ROOT / "scripts" / "make_demo_screenshots.py").is_file() and "scripts/make_demo_screenshots.py" in demo
+
+
+def test_ci_runs_the_screenshot_smoke_test():
+    ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    assert "make_demo_screenshots.py" in ci and "find-screenshots" in ci
