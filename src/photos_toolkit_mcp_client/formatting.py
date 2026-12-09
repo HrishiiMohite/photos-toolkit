@@ -44,7 +44,9 @@ def _group_lines(g: dict) -> list[str]:
     for m in g["members"]:
         mark = "KEEP" if m["is_keeper"] else "    "
         lines.append(f"   {mark}  {m['file_name']}  {m['width']}x{m['height']}  {human_bytes(m['size'])}"
-                     f"  (distance {m['distance_to_keeper']})")
+                     f"  (distance {m['distance_to_keeper']})"
+                     + (f"  [turn {m['rotation_degrees']} degrees counter-clockwise to match]"
+                        if m.get("rotation_degrees") else ""))
         lines.append(f"         {m['path']}")
     return lines
 

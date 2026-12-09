@@ -140,6 +140,11 @@ MIGRATIONS: list[str] = [
     ALTER TABLE photos ADD COLUMN dhash_r180 TEXT;
     ALTER TABLE photos ADD COLUMN dhash_r270 TEXT;
     """,
+    # Version 7: which turn made a group member match (0, 90, 180 or 270 degrees counter-clockwise).
+    """
+    ALTER TABLE match_members ADD COLUMN rotation INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE match_runs ADD COLUMN rotations INTEGER NOT NULL DEFAULT 0;
+    """,
 ]
 
 LATEST_VERSION = len(MIGRATIONS)

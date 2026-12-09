@@ -23,31 +23,39 @@ def now_text() -> str:
 
 def load_candidates(conn: sqlite3.Connection) -> list[Candidate]:
     rows = conn.execute(
-        "SELECT id, path, size, width, height, taken_at, sha256, phash, dhash, is_edited FROM photos"
+        "SELECT id, path, size, width, height, taken_at, sha256, phash, dhash, is_edited, "
+        "phash_r90, phash_r180, phash_r270, dhash_r90, dhash_r180, dhash_r270 FROM photos"
     )
     return [
         Candidate(
             photo_id=r["id"], path=r["path"], size=r["size"], width=r["width"], height=r["height"],
             taken_at=r["taken_at"], sha256=r["sha256"], phash=int(r["phash"], 16),
             dhash=int(r["dhash"], 16), is_edited=bool(r["is_edited"]),
+            phash_rot=_hashes(r, "phash"), dhash_rot=_hashes(r, "dhash"),
         )
         for r in rows
     ]
 
 
+def _hashes(row: sqlite3.Row, kind: str) -> tuple[int, int, int] | None:
+    """The three rotated hashes of a photo, or None if it has not been fingerprinted for rotations yet."""
+    values = [row[f"{kind}_r{degrees}"] for degrees in (90, 180, 270)]
+    return None if any(v is None for v in values) else tuple(int(v, 16) for v in values)
+
+
 def save_run(
     conn: sqlite3.Connection, *, mode_requested: str, mode_used: str, method: str, max_distance: int,
     photos_considered: int, album_copy_groups: int, include_album_copies: bool, fallback_used: bool,
-    message: str, groups: list[RawGroup],
+    message: str, groups: list[RawGroup], rotations: bool = False,
 ) -> int:
     """Replace the previous results with this run. Group ids follow the order of `groups`."""
     conn.execute("DELETE FROM match_runs")  # cascades to groups and members
     run_id = conn.execute(
         "INSERT INTO match_runs (created_at, mode_requested, mode_used, method, max_distance, "
-        "photos_considered, album_copy_groups, include_album_copies, fallback_used, message) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "photos_considered, album_copy_groups, include_album_copies, fallback_used, message, rotations) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (now_text(), mode_requested, mode_used, method, max_distance, photos_considered,
-         album_copy_groups, int(include_album_copies), int(fallback_used), message),
+         album_copy_groups, int(include_album_copies), int(fallback_used), message, int(rotations)),
     ).lastrowid
     for g in groups:
         group_id = conn.execute(
@@ -57,8 +65,8 @@ def save_run(
              g.reclaimable_files, g.reclaimable_bytes),
         ).lastrowid
         conn.executemany(
-            "INSERT INTO match_members (group_id, photo_id, distance) VALUES (?, ?, ?)",
-            [(group_id, m.photo_id, d) for m, d in zip(g.members, g.distances)],
+            "INSERT INTO match_members (group_id, photo_id, distance, rotation) VALUES (?, ?, ?, ?)",
+            [(group_id, m.photo_id, d, r) for m, d, r in zip(g.members, g.distances, g.rotations)],
         )
     return int(run_id)
 
@@ -105,7 +113,7 @@ def _build_groups(conn: sqlite3.Connection, group_rows: list[sqlite3.Row]) -> li
     ids = [r["id"] for r in group_rows]
     members: dict[int, list[MatchMember]] = defaultdict(list)
     rows = conn.execute(
-        "SELECT m.group_id, m.distance, p.id, p.path, p.size, p.width, p.height, p.taken_at, p.is_edited "
+        "SELECT m.group_id, m.distance, m.rotation, p.id, p.path, p.size, p.width, p.height, p.taken_at, p.is_edited "
         f"FROM match_members m JOIN photos p ON p.id = m.photo_id "
         f"WHERE m.group_id IN ({','.join('?' * len(ids))})",
         ids,
@@ -118,12 +126,14 @@ def _build_groups(conn: sqlite3.Connection, group_rows: list[sqlite3.Row]) -> li
             taken_at=datetime.fromisoformat(r["taken_at"]) if r["taken_at"] else None,
             is_edited=bool(r["is_edited"]), is_keeper=r["id"] == keepers[r["group_id"]],
             distance_to_keeper=r["distance"], similarity=round(1 - r["distance"] / 64, 4),
+            rotation_degrees=r["rotation"],
         ))
     result = []
     for g in group_rows:
         ordered = sorted(members[g["id"]], key=lambda m: (not m.is_keeper, m.distance_to_keeper, m.path))
         result.append(MatchGroup(
             group_id=g["id"], match_type=g["match_type"], score=g["score"], max_distance=g["max_distance"],
+            has_rotated_members=any(m.rotation_degrees for m in ordered),
             album_copy=bool(g["album_copy"]), keeper_photo_id=g["keeper_id"], member_count=len(ordered),
             reclaimable_files=g["reclaimable_files"], reclaimable_bytes=g["reclaimable_bytes"],
             members=ordered,

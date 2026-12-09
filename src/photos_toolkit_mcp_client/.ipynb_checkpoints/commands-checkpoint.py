@@ -79,6 +79,7 @@ COMMANDS: tuple[Command, ...] = (
         Param("method", "method", choices=METHODS, help="phash (default), dhash or both"),
         Param("include-album-copies", "include_album_copies", "flag", help="Also list Takeout album copies"),
         Param("max-groups", "max_groups", "int", help="How many groups to show (default 25)"),
+        Param("rotations", "rotations", "flag", help="Also find copies that were turned 90, 180 or 270 degrees (slower)"),
     )),
     Command("groups", "match_list_groups", "Page through the groups of the latest search.", (
         Param("offset", "offset", "int"),

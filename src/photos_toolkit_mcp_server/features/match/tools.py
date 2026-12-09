@@ -31,7 +31,9 @@ def register_tools(mcp: MCPServer, ctx: AppContext) -> None:
             "Each group has a match_type, a score (1.0 = identical), its members, and a suggested keeper "
             "(highest resolution, then largest file, then earliest date). The keeper is only a suggestion: "
             "nothing is ever deleted. Takeout album copies (same file in a year folder and an album) are "
-            "hidden by default. Returns a summary and the first max_groups groups, biggest savings first; "
+            "hidden by default. rotations=true also looks for copies that were turned 90, 180 or 270 degrees "
+            "(slower, more candidates; run library_rehash_photos first for photos scanned earlier); a member "
+            "that only matches after being turned has rotation_degrees set. Returns a summary and the first max_groups groups, biggest savings first; "
             "use match_list_groups for more."
         ),
         annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False),
@@ -42,11 +44,12 @@ def register_tools(mcp: MCPServer, ctx: AppContext) -> None:
         method: Literal["phash", "dhash", "both", "clip"] = "phash",
         include_album_copies: bool = False,
         max_groups: Annotated[int, Field(ge=1, le=500)] = 25,
+        rotations: bool = False,
     ) -> FindGroupsResult:
         """Search for duplicate and similar photos and save the groups."""
         try:
             return await asyncio.to_thread(
-                service.find_groups, ctx, mode, max_distance, method, include_album_copies, max_groups
+                service.find_groups, ctx, mode, max_distance, method, include_album_copies, max_groups, rotations
             )
         except MatchError as exc:
             raise ToolError(str(exc)) from exc

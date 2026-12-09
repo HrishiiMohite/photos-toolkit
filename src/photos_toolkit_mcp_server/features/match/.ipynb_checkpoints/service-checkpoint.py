@@ -29,7 +29,7 @@ def _plural(n: int, word: str) -> str:
 
 def find_groups(
     ctx: AppContext, mode: str = "auto", max_distance: int = 8, method: str = "phash",
-    include_album_copies: bool = False, max_groups: int = 25,
+    include_album_copies: bool = False, max_groups: int = 25, rotations: bool = False,
 ) -> FindGroupsResult:
     """Search the index for exact and similar photos, save the groups and return the first page."""
     if method == "clip":
@@ -40,13 +40,14 @@ def find_groups(
     if not MATCH_LOCK.acquire(blocking=False):
         raise MatchError("Another match search is still running. Wait for it to finish, then try again.")
     try:
-        return _find_groups(ctx, mode, max_distance, method, include_album_copies, max_groups)
+        return _find_groups(ctx, mode, max_distance, method, include_album_copies, max_groups, rotations)
     finally:
         MATCH_LOCK.release()
 
 
 def _find_groups(
-    ctx: AppContext, mode: str, max_distance: int, method: str, include_album: bool, max_groups: int
+    ctx: AppContext, mode: str, max_distance: int, method: str, include_album: bool, max_groups: int,
+    rotations: bool = False,
 ) -> FindGroupsResult:
     started = time.monotonic()
     with ctx.db.session() as conn:
@@ -65,7 +66,7 @@ def _find_groups(
         message = f"Exact search: {_plural(len(groups), 'group')} of byte-identical files."
     elif mode == "similar":
         used = "similar"
-        groups = engine.group_similar(reps, max_distance, method) + (album_groups if include_album else [])
+        groups = engine.group_similar(reps, max_distance, method, rotations) + (album_groups if include_album else [])
         message = (f"Similar search ({method}, max_distance {max_distance}): "
                    f"{_plural(len(groups), 'group')} of photos that look alike.")
     else:  # auto: exact first, similar only when there is nothing exact to show
@@ -75,7 +76,7 @@ def _find_groups(
                        "search was not run. Use mode='similar' to look for near-matches as well.")
         else:
             used, fallback = "similar", True
-            groups = engine.group_similar(reps, max_distance, method)
+            groups = engine.group_similar(reps, max_distance, method, rotations)
             message = (f"No exact duplicates were found, so I continued with a similar-photo search "
                        f"({method}, max_distance {max_distance}): {_plural(len(groups), 'group')} "
                        "of photos that look alike.")
@@ -86,6 +87,20 @@ def _find_groups(
             "(typical Google Takeout album copies) are hidden. They are one photo in Google Photos, so "
             "they are not duplicates to clean up. Use include_album_copies=true to list them."
         )
+    if rotations and mode == "exact":
+        notes.append("rotations only applies to the similar search; exact mode compares file contents.")
+    if rotations and used == "similar":
+        missing = sum(1 for c in reps if c.phash_rot is None or c.dhash_rot is None)
+        turned = sum(1 for g in groups if any(g.rotations))
+        notes.append(
+            f"Rotation search: photos were also compared turned 90, 180 and 270 degrees. "
+            f"{_plural(turned, 'group')} {'contains' if turned == 1 else 'contain'} a photo that only matches "
+            "after being turned (marked 'turn N degrees' in the results). "
+            "This gives about four times as many chances to match, so review the groups with a little more care."
+        )
+        if missing:
+            notes.append(f"{_plural(missing, 'photo')} have no rotation fingerprints yet, so they only matched "
+                         "as they are. Run library_rehash_photos (command: rehash), then search again.")
     if not candidates:
         message = "The library is empty. Run library_scan_folder first."
     if used == "similar" and max_distance >= 12 and groups:
@@ -97,13 +112,14 @@ def _find_groups(
             conn, mode_requested=mode, mode_used=used, method=method, max_distance=max_distance,
             photos_considered=len(candidates), album_copy_groups=len(album_sets),
             include_album_copies=include_album, fallback_used=fallback, message=message, groups=groups,
+            rotations=rotations and used == "similar",
         )
         counts = store.count_groups(conn, run_id, include_album)
         page = store.fetch_groups(conn, run_id, 0, max_groups, include_album)
 
     result = FindGroupsResult(
         run_id=run_id, mode_requested=mode, mode_used=used, method=method, max_distance=max_distance,
-        fallback_used=fallback, message=message, photos_considered=len(candidates),
+        rotations=rotations and used == "similar", fallback_used=fallback, message=message, photos_considered=len(candidates),
         groups_total=counts["n"], exact_groups=counts["exact"], similar_groups=counts["similar"],
         album_copy_groups_found=len(album_sets), reclaimable_files=counts["files"],
         reclaimable_bytes=counts["bytes"], groups_returned=len(page), groups=page, notes=notes,

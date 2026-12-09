@@ -23,6 +23,9 @@ class MatchMember(BaseModel):
     is_keeper: bool = Field(description="True for the suggested keeper (best resolution, then size, then earliest date)")
     distance_to_keeper: int = Field(description="Bits that differ from the keeper's hash (0 = identical look)")
     similarity: float = Field(description="1.0 = identical, lower = less alike (1 - distance/64)")
+    rotation_degrees: int = Field(
+        0, description="0 = matches as it is. 90, 180 or 270: turning this photo that many degrees "
+                       "counter-clockwise makes it look like the keeper (found by a rotation search)")
 
 
 class MatchGroup(BaseModel):
@@ -32,6 +35,7 @@ class MatchGroup(BaseModel):
     match_type: MatchType = Field(description="exact = byte-identical files, similar = look alike")
     score: float = Field(description="Similarity of the least similar member to the keeper: 1.0 = identical")
     max_distance: int
+    has_rotated_members: bool = Field(False, description="True when some member only matches after being turned")
     album_copy: bool = Field(False, description="True for Takeout album copies: the same Google Photos item stored twice")
     keeper_photo_id: int
     member_count: int
@@ -48,6 +52,7 @@ class FindGroupsResult(BaseModel):
     mode_used: MatchType = Field(description="Which search produced the groups")
     method: str
     max_distance: int
+    rotations: bool = Field(False, description="True when the search also tried the photos turned 90/180/270 degrees")
     fallback_used: bool = Field(description="True when auto mode found no exact duplicates and searched for similar photos")
     message: str = Field(description="Plain-language summary of what happened")
     photos_considered: int
