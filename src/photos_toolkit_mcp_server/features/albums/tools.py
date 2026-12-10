@@ -16,7 +16,7 @@ from .service import AlbumError
 
 OUTPUT_DIR_HELP = (
     "output_dir is optional: the full path of the folder where album folders go (for example "
-    "/Users/me/Pictures/photos-toolkit-albums). If omitted, the PHOTOS_TOOLKIT_ALBUMS_DIR setting is used, "
+    "~/Pictures/photos-toolkit-albums or C:\\Users\\me\\Pictures\\albums). If omitted, the PHOTOS_TOOLKIT_ALBUMS_DIR setting is used, "
     "otherwise a folder inside the toolkit's data folder. It cannot be inside a folder that was scanned."
 )
 

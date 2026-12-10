@@ -70,6 +70,13 @@ uv run photos-toolkit-client create-albums          # asks where, shows a plan, 
 uv run photos-toolkit-client report --output-dir ~/Documents/photo-reports
 uv run photos-toolkit-client --help
 ```
+
+## Photos that were turned
+
+A copy that was rotated by changing its pixels (for example by a messaging app or a scanner) looks completely
+different to the normal search. Tick **Also find turned copies** on the page, or use `find --rotations` in the
+terminal. Photos scanned earlier need `rehash` once. Details: [docs/ROTATIONS.md](ROTATIONS.md).
+
 ## Cropping screenshots
 
 To cut phone screenshots down to just the picture (new files; originals untouched), see

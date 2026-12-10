@@ -25,7 +25,7 @@ def resolve_output_dir(requested: str | None, default: Path) -> tuple[Path, bool
     text = requested.strip().strip("\"'")
     if not os.path.isabs(os.path.expanduser(text)):
         raise OutputDirError(
-            f"output_dir must be a full path, for example /Users/you/Pictures/albums or "
+            f"output_dir must be a full path, for example ~/Pictures/albums or "
             f"C:\\Users\\you\\Pictures\\albums (a path starting with ~ is fine). Got: {requested!r}"
         )
     path = resolve_user_path(requested)

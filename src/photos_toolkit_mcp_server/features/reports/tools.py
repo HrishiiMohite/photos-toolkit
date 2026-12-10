@@ -25,7 +25,7 @@ def register_tools(mcp: MCPServer, ctx: AppContext) -> None:
             "(default) is a page to open in a browser, with thumbnails side by side, the suggested keeper "
             "highlighted and the reclaimable space; 'csv' opens in Excel/Sheets (one row per photo); 'json' "
             "is for programs. output_dir is optional: the full path of the folder to write into (for "
-            "example /Users/me/Documents/photo-reports); if omitted, PHOTOS_TOOLKIT_REPORTS_DIR or the "
+            "example ~/Documents/photo-reports or C:\\Users\\me\\Documents\\reports); if omitted, PHOTOS_TOOLKIT_REPORTS_DIR or the "
             "toolkit's own reports folder is used. Creates a new file every time and never overwrites. "
             "Changes no photos. Returns the file path and totals."
         ),

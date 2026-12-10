@@ -105,3 +105,16 @@ def test_demo_screenshots_end_to_end_crops_only_the_approved_screenshots(tmp_pat
             assert img.size == (720, 898)
 
     assert {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in shots.iterdir()} == before   # originals untouched
+
+
+def test_demo_photos_can_include_a_turned_copy_that_only_the_rotation_search_pairs(tmp_path, capsys):
+    photos = tmp_path / "photos"
+    made = load_script().make(photos, with_turned_copy=True)
+    assert len(made) == 12 and (photos / "single-1-turned.jpg").is_file()
+    assert len(load_script().make(tmp_path / "plain")) == 11               # the default is unchanged
+
+    assert cli_run(capsys, "scan", str(photos))[0] == 0
+    code, out, _ = cli_run(capsys, "find", "--mode", "similar")
+    assert code == 0 and "2 group(s)" in out and "single-1-turned" not in out
+    code, out, _ = cli_run(capsys, "find", "--mode", "similar", "--rotations")
+    assert code == 0 and "3 group(s)" in out and "turn 90 degrees counter-clockwise to match" in out

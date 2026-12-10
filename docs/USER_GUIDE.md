@@ -32,7 +32,7 @@ The page is only reachable from this computer.
 ## 3. The page, step by step
 
 1. **Read your photos.** Type the full path of the folder (browsers cannot hand a folder path to a page,
-   so paste it, for example `/Users/you/Pictures/photos` or `C:\Users\you\Pictures`). Click
+   so paste it, or click **Browse…** to pick it from a list of your folders). Click
    *Scan folder*. The first time can take a while; try *Limit* = 50 first on a big library. Scanning
    again later only reads new or changed photos.
 2. **Find duplicates.**
@@ -70,6 +70,13 @@ uv run photos-toolkit-client create-albums          # asks where, shows a plan, 
 uv run photos-toolkit-client report --output-dir ~/Documents/photo-reports
 uv run photos-toolkit-client --help
 ```
+
+## Photos that were turned
+
+A copy that was rotated by changing its pixels (for example by a messaging app or a scanner) looks completely
+different to the normal search. Tick **Also find turned copies** on the page, or use `find --rotations` in the
+terminal. Photos scanned earlier need `rehash` once. Details: [docs/ROTATIONS.md](ROTATIONS.md).
+
 ## Cropping screenshots
 
 To cut phone screenshots down to just the picture (new files; originals untouched), see
@@ -84,7 +91,7 @@ To cut phone screenshots down to just the picture (new files; originals untouche
 | `port 8765 is already in use` | The app is already running, or use `--port` |
 | Empty index message | Run step 1 first |
 | `Group N was not found` | Groups belong to the latest search. Search again |
-| `output_dir must be a full path` | Use a path like `/Users/you/albums` |
+| `output_dir must be a full path` | Type a full path (or click **Browse…** on the web page) |
 | `inside a photo folder you scanned` | Choose an albums or reports folder outside your photos |
 | A thumbnail says *no preview* | The file was moved or deleted after the scan, or cannot be read |
 | Page says the server stopped | Close the terminal window and start `photos-toolkit-web` again |

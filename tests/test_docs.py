@@ -51,3 +51,13 @@ def test_the_screenshot_guide_exists_is_linked_and_uses_real_commands_and_script
 def test_ci_runs_the_screenshot_smoke_test():
     ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
     assert "make_demo_screenshots.py" in ci and "find-screenshots" in ci
+
+
+def test_the_rotation_guide_exists_is_linked_and_matches_the_demo_and_ci():
+    guide = (ROOT / "docs" / "ROTATIONS.md").read_text(encoding="utf-8")
+    assert "find --mode similar --rotations" in guide and "rehash" in BY_NAME and "rehash" in guide
+    for doc in ("DEMO.md", "USER_GUIDE.md"):
+        assert "ROTATIONS.md" in (ROOT / "docs" / doc).read_text(encoding="utf-8")
+    assert "--with-turned-copy" in (ROOT / "docs" / "DEMO.md").read_text(encoding="utf-8")
+    ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    assert "--with-turned-copy" in ci and "--rotations" in ci

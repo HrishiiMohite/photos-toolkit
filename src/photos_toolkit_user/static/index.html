@@ -5,226 +5,429 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>photos-toolkit</title>
 <style>
+  /* A light table: a cool, bright work surface, a dark film strip of steps, and a red grease-pencil mark
+     for whatever you are looking at (the open step, the crop box). Light and dark follow the system. */
   :root {
-    --bg: #f5f6f8; --card: #ffffff; --text: #1c2230; --muted: #667085; --line: #dfe3ea;
-    --accent: #2457d6; --accent-text: #ffffff; --keep: #157a3b; --keep-bg: #e6f5ec;
-    --warn-bg: #fff4e0; --warn: #8a5300; --bad: #b42318; --bad-bg: #fdecea; --code: #eef0f4;
+    --table: #e6eae9; --sheet: #f8faf9; --ink: #172124; --muted: #566468; --rule: #c7cfce;
+    --strip: #1d2729; --strip-ink: #dce5e3; --strip-mute: #93a4a6; --frame: #263336; --frame-on: #32434a; --hole: #e6eae9;
+    --mark: #d63a2b; --loupe: #17657b; --on-loupe: #ffffff; --keep: #2a7a4d; --keep-bg: #e3f2e9;
+    --warn: #8f5600; --warn-bg: #fbf0dc; --bad: #b3261e; --bad-bg: #fbe9e7; --well: #edf1f0;
+    --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", "Noto Serif", Georgia, serif;
+    --sans: "Avenir Next", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #12151a; --card: #1b1f27; --text: #e7e9ee; --muted: #9aa3b2; --line: #2c323d;
-      --accent: #7c9cff; --accent-text: #0d1220; --keep: #4cc577; --keep-bg: #16301f;
-      --warn-bg: #3a2c10; --warn: #f2c26b; --bad: #ff8a80; --bad-bg: #3a1a18; --code: #242a34;
+      --table: #11171a; --sheet: #182024; --ink: #e4ebea; --muted: #94a4a7; --rule: #2a373b;
+      --strip: #0b1012; --strip-ink: #d9e3e2; --strip-mute: #7f9194; --frame: #172023; --frame-on: #22343a; --hole: #11171a;
+      --mark: #ff6c5c; --loupe: #5cc0d8; --on-loupe: #06171b; --keep: #5ccb8c; --keep-bg: #16301f;
+      --warn: #f0c070; --warn-bg: #382b10; --bad: #ff8d84; --bad-bg: #3a1c1a; --well: #1e2a2e;
     }
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  main { max-width: 1080px; margin: 0 auto; padding: 20px 16px 80px; }
-  h1 { font-size: 1.5rem; margin: 0; }
-  h2 { font-size: 1.1rem; margin: 0 0 4px; }
+  html { scroll-padding-top: 12px; }
+  body { margin: 0; background: var(--table); color: var(--ink); font: 15px/1.55 var(--sans); }
   p { margin: 0 0 8px; }
+  h1, h2, h3 { font-family: var(--serif); font-weight: 600; margin: 0; }
+  h1 { font-size: 2rem; line-height: 1.15; letter-spacing: -.01em; }
+  h2 { font-size: 1.2rem; line-height: 1.25; }
+  h3 { font-size: 1.02rem; }
+  code { font: .88em var(--mono); background: var(--well); padding: 1px 5px; border-radius: 3px; }
+  a { color: var(--loupe); }
   .sub { color: var(--muted); }
-  header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; margin-bottom: 12px; }
-  #libstatus { color: var(--muted); font-size: .9rem; }
-  .safe { background: var(--keep-bg); border: 1px solid var(--keep); border-radius: 10px; padding: 10px 14px; margin-bottom: 16px; }
-  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
-  .row { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: flex-end; margin-top: 10px; }
-  .field { display: flex; flex-direction: column; gap: 4px; min-width: 140px; }
-  .field.grow { flex: 1 1 280px; }
-  label, .label { font-size: .85rem; color: var(--muted); }
+  .small { font-size: .8rem; color: var(--muted); word-break: break-all; }
+  :focus-visible { outline: 3px solid var(--loupe); outline-offset: 2px; }
+  .skip { position: absolute; left: -999px; top: 8px; background: var(--sheet); padding: 8px 12px; border-radius: 6px; z-index: 10; }
+  .skip:focus { left: 8px; }
+
+  /* ---- layout ---- */
+  .app { display: grid; grid-template-columns: 276px minmax(0, 1fr); min-height: 100vh; }
+  main { padding: 38px clamp(18px, 4vw, 56px) 96px; max-width: 1060px; width: 100%; }
+  .panel[hidden] { display: none; }
+  .phead { margin-bottom: 22px; max-width: 62ch; }
+  .phead h1:focus { outline: none; }
+  .lede { margin: 8px 0 0; color: var(--muted); }
+
+  /* ---- the film strip ---- */
+  .side { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; background: var(--strip);
+          color: var(--strip-ink); padding: 26px 0 20px; border-right: 1px solid var(--rule); overflow-y: auto; }
+  .brand { padding: 0 26px 20px; }
+  .brand-name { font: 600 1.35rem/1.1 var(--serif); letter-spacing: .01em; }
+  .brand-sub { display: block; margin-top: 5px; font-size: .8rem; color: var(--strip-mute); }
+  .strip { position: relative; margin: 0 14px; padding: 12px 26px; display: flex; flex-direction: column; gap: 10px; }
+  .strip::before, .strip::after { content: ""; position: absolute; top: 0; bottom: 0; width: 10px;
+    background: radial-gradient(ellipse 3px 4.5px at 5px 9px, var(--hole) 94%, transparent 100%) 0 0 / 10px 18px repeat-y; opacity: .9; }
+  .strip::before { left: 5px; }
+  .strip::after { right: 5px; }
+  .frame { font: inherit; text-align: left; color: var(--strip-ink); background: var(--frame); border: 0; border-radius: 3px;
+           padding: 11px 14px 11px 16px; min-height: 0; cursor: pointer; box-shadow: inset 3px 0 0 transparent; font-weight: 500; }
+  .frame:hover { background: var(--frame-on); }
+  .frame[aria-current="page"] { background: var(--frame-on); box-shadow: inset 3px 0 0 var(--mark); }
+  .frame small { display: block; font-weight: 400; font-size: .76rem; color: var(--strip-mute); margin-top: 1px; }
+  .frame:focus-visible { outline-color: var(--strip-ink); }
+  .side-foot { margin-top: auto; padding: 22px 26px 0; font-size: .82rem; color: var(--strip-mute); }
+  #libstatus { margin: 0 0 12px; color: var(--strip-ink); }
+  #libstatus b { font: 600 1.5rem/1 var(--serif); display: block; }
+  .promise { margin: 0; line-height: 1.45; }
+  .promise strong { color: var(--strip-ink); font-weight: 600; }
+
+  /* ---- sheets, rows, fields ---- */
+  .sheet { background: var(--sheet); border: 1px solid var(--rule); border-radius: 8px; padding: 20px 22px; margin-bottom: 22px; }
+  .sheet > h2 { margin-bottom: 4px; }
+  .sheet + .sheet { margin-top: 0; }
+  .row { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: flex-end; margin-top: 14px; }
+  .field { display: flex; flex-direction: column; gap: 5px; min-width: 150px; }
+  .field.grow { flex: 1 1 300px; }
+  label, .label { font-size: .84rem; color: var(--muted); }
   input[type=text], input[type=number], select {
-    font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line);
-    border-radius: 8px; padding: 8px 10px; min-height: 38px; width: 100%;
+    font: inherit; color: var(--ink); background: var(--table); border: 1px solid var(--rule); border-radius: 6px;
+    padding: 8px 11px; min-height: 40px; width: 100%;
   }
-  input[type=range] { width: 100%; min-height: 38px; accent-color: var(--accent); }
-  button {
-    font: inherit; font-weight: 600; border-radius: 8px; border: 1px solid var(--accent); cursor: pointer;
-    background: var(--accent); color: var(--accent-text); padding: 8px 16px; min-height: 38px;
-  }
-  button.secondary { background: transparent; color: var(--accent); }
+  input.path { font-family: var(--mono); font-size: .86rem; }
+  input[type=range] { width: 100%; min-height: 40px; accent-color: var(--loupe); }
+  .range-labels { display: flex; justify-content: space-between; font-size: .75rem; color: var(--muted); }
+  button { font: inherit; font-weight: 600; border-radius: 6px; border: 1px solid var(--loupe); cursor: pointer;
+           background: var(--loupe); color: var(--on-loupe); padding: 8px 18px; min-height: 40px; }
+  button.secondary { background: transparent; color: var(--loupe); }
   button:disabled { opacity: .45; cursor: not-allowed; }
-  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-  .check { display: flex; gap: 8px; align-items: center; min-height: 38px; color: var(--text); font-size: .95rem; }
-  .check input { width: 18px; height: 18px; }
-  .progress { height: 10px; background: var(--code); border-radius: 99px; overflow: hidden; margin-top: 12px; display: none; }
-  .progress > div { height: 100%; width: 0; background: var(--accent); transition: width .3s; }
-  .progress.indeterminate > div { width: 40%; animation: slide 1.1s infinite ease-in-out; }
-  @keyframes slide { 0% { margin-left: -40%; } 100% { margin-left: 100%; } }
-  .progmsg { font-size: .85rem; color: var(--muted); min-height: 1.3em; margin-top: 4px; }
-  pre.out { background: var(--code); border-radius: 8px; padding: 10px 12px; margin: 10px 0 0; overflow: auto;
-            max-height: 340px; white-space: pre-wrap; word-break: break-word; font: 13px/1.45 ui-monospace, Menlo, Consolas, monospace; }
-  pre.out:empty { display: none; }
-  .msg { border-radius: 8px; padding: 8px 12px; margin-top: 10px; }
+  .check { display: flex; gap: 9px; align-items: center; min-height: 40px; color: var(--ink); font-size: .95rem; }
+  .check input { width: 18px; height: 18px; accent-color: var(--loupe); }
+  .pathbox { display: flex; gap: 8px; }
+  .pathbox input { flex: 1 1 auto; min-width: 0; }
+  .pathbox button { flex: 0 0 auto; }
+  .recents { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 2px; }
+  .recents[hidden] { display: none; }
+  .recents span { font-size: .78rem; color: var(--muted); }
+  .recents button { font-weight: 500; font-size: .8rem; padding: 2px 10px; min-height: 28px; border-radius: 99px; max-width: 22ch;
+                    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); border-color: var(--rule); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+  .chip { font-weight: 500; font-size: .85rem; padding: 2px 11px; min-height: 28px; border-radius: 99px; }
+  .needscan { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; background: var(--warn-bg); color: var(--warn);
+              border-radius: 8px; padding: 10px 14px; margin-bottom: 18px; }
+  .needscan[hidden] { display: none; }
+  .needscan button { padding: 4px 12px; min-height: 32px; color: var(--warn); border-color: var(--warn); }
+  .msg { border-radius: 6px; padding: 9px 13px; margin-top: 12px; }
   .msg.error { background: var(--bad-bg); color: var(--bad); }
   .msg.info { background: var(--warn-bg); color: var(--warn); }
-  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-  .chip { font-weight: 500; font-size: .85rem; padding: 2px 10px; min-height: 28px; border-radius: 99px; }
-  .range-labels { display: flex; justify-content: space-between; font-size: .75rem; color: var(--muted); }
-  .summary { margin-top: 12px; }
-  .group { border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-top: 12px; background: var(--card); }
-  .group h3 { font-size: 1rem; margin: 0; }
-  .meta { color: var(--muted); font-size: .85rem; margin: 2px 0 10px; }
-  .tiles { display: flex; flex-wrap: wrap; gap: 10px; }
-  .tile { width: 188px; border: 2px solid var(--line); border-radius: 10px; padding: 8px; background: var(--bg); }
-  .tile.keep { border-color: var(--keep); background: var(--keep-bg); }
-  .thumb { height: 140px; border-radius: 6px; display: flex; align-items: center; justify-content: center;
-           background: var(--code); color: var(--muted); font-size: .8rem; overflow: hidden; }
+  pre.out { background: var(--well); border-radius: 6px; padding: 11px 13px; margin: 12px 0 0; overflow: auto; max-height: 360px;
+            white-space: pre-wrap; word-break: break-word; font: 12.5px/1.5 var(--mono); }
+  pre.out:empty { display: none; }
+  .progress { height: 8px; background: var(--well); border-radius: 99px; overflow: hidden; margin-top: 14px; display: none; }
+  .progress > div { height: 100%; width: 0; background: var(--loupe); transition: width .3s; }
+  .progress.indeterminate > div { width: 40%; animation: slide 1.1s infinite ease-in-out; }
+  @keyframes slide { 0% { margin-left: -40%; } 100% { margin-left: 100%; } }
+  .progmsg { font-size: .84rem; color: var(--muted); min-height: 1.3em; margin-top: 5px; }
+
+  /* ---- scan result ---- */
+  .stats { display: flex; flex-wrap: wrap; gap: 8px 26px; margin: 16px 0 4px; }
+  .stat b { display: block; font: 600 1.6rem/1.1 var(--serif); }
+  .stat span { font-size: .8rem; color: var(--muted); }
+  .notes { margin: 10px 0 0; padding-left: 18px; color: var(--muted); font-size: .88rem; }
+  .notes.warn { color: var(--warn); }
+  .next { margin-top: 14px; }
+
+  /* ---- duplicate groups: contact sheets ---- */
+  .summary { margin-top: 16px; }
+  .group { background: var(--sheet); border: 1px solid var(--rule); border-radius: 8px; padding: 14px 16px; margin-top: 14px; }
+  .meta { color: var(--muted); font-size: .84rem; margin: 2px 0 12px; }
+  .tiles { display: flex; flex-wrap: wrap; gap: 12px; }
+  .tile { width: 190px; border: 1px solid var(--rule); border-radius: 4px; padding: 8px; background: var(--table); }
+  .tile.keep { border-color: var(--keep); background: var(--keep-bg); box-shadow: inset 0 3px 0 var(--keep); }
+  .thumb { height: 140px; border-radius: 3px; display: flex; align-items: center; justify-content: center;
+           background: var(--well); color: var(--muted); font-size: .8rem; overflow: hidden; }
   .thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
-  .badge { display: inline-block; margin-top: 6px; font-size: .72rem; font-weight: 700; color: #fff; background: var(--muted);
-           border-radius: 99px; padding: 1px 9px; }
-  .tile.keep .badge { background: var(--keep); }
-  .fname { font-weight: 600; word-break: break-all; margin-top: 4px; }
-  .small { font-size: .78rem; color: var(--muted); word-break: break-all; }
-  a { color: var(--accent); }
-  .cropcard { border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-top: 12px; background: var(--card); }
+  .badge { display: inline-block; margin-top: 7px; font-size: .74rem; font-weight: 700; color: var(--on-loupe); background: var(--muted);
+           border-radius: 99px; padding: 1px 10px; }
+  .tile.keep .badge { background: var(--keep); color: #fff; }
+  .fname { font-weight: 600; word-break: break-all; margin-top: 5px; }
+
+  /* ---- crop cards ---- */
+  .cropcard { background: var(--sheet); border: 1px solid var(--rule); border-radius: 8px; padding: 14px 16px; margin-top: 14px; }
   .cropcard.locked { opacity: .85; }
-  .crophead { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 8px; }
-  .crophead h3 { font-size: 1rem; margin: 0; word-break: break-all; }
-  .pill { font-size: .72rem; font-weight: 700; border-radius: 99px; padding: 1px 10px; color: #fff; background: var(--muted); }
+  .crophead { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 10px; }
+  .crophead h3 { word-break: break-all; }
+  .pill { font-size: .74rem; font-weight: 700; border-radius: 99px; padding: 1px 10px; color: #fff; background: var(--muted); }
   .pill.approved, .pill.sure { background: var(--keep); }
-  .pill.applied { background: var(--accent); color: var(--accent-text); }
+  .pill.applied { background: var(--loupe); color: var(--on-loupe); }
   .pill.rejected { background: var(--bad); }
   .pill.check { background: var(--warn); color: var(--warn-bg); }
-  .cropbody { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-start; }
-  .stage { position: relative; display: inline-block; overflow: hidden; border-radius: 6px; line-height: 0; background: var(--code); min-width: 80px; min-height: 80px; }
+  .cropbody { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+  .stage { position: relative; display: inline-block; overflow: hidden; border-radius: 4px; line-height: 0; background: var(--well); min-width: 80px; min-height: 80px; }
   .stage img { display: block; max-height: 380px; max-width: 100%; }
-  .boxov { position: absolute; border: 2px solid #ff3b30; box-shadow: 0 0 0 9999px rgba(0, 0, 0, .5); pointer-events: none; }
-  canvas.after { max-height: 380px; max-width: 100%; height: auto; border-radius: 6px; background: var(--code); }
-  .figcap { font-size: .75rem; color: var(--muted); margin-top: 4px; }
-  .cropctl { flex: 1 1 260px; display: flex; flex-direction: column; gap: 8px; min-width: 240px; }
+  .boxov { position: absolute; border: 2px solid var(--mark); box-shadow: 0 0 0 9999px rgba(0, 0, 0, .5); pointer-events: none; }
+  canvas.after { max-height: 380px; max-width: 100%; height: auto; border-radius: 4px; background: var(--well); }
+  .figcap { font-size: .76rem; color: var(--muted); margin-top: 5px; }
+  .cropctl { flex: 1 1 260px; display: flex; flex-direction: column; gap: 9px; min-width: 240px; }
   .nums { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
   .nums .field { min-width: 0; }
-  .nums input { padding: 6px 8px; min-width: 0; }
+  .nums input { padding: 6px 8px; min-width: 0; min-height: 36px; }
   .nums label { font-size: .75rem; }
+
+  /* ---- the folder picker ---- */
+  dialog#picker { border: 1px solid var(--rule); border-radius: 12px; padding: 0; background: var(--sheet); color: var(--ink);
+                  width: min(760px, calc(100vw - 24px)); max-height: calc(100vh - 32px); }
+  dialog#picker::backdrop { background: rgba(8, 14, 16, .55); }
+  .picker { display: flex; flex-direction: column; height: min(600px, calc(100vh - 34px)); }
+  .picker header { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 16px 20px 12px; }
+  .picker-body { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 0; flex: 1 1 auto; min-height: 0; border-top: 1px solid var(--rule); }
+  .places { list-style: none; margin: 0; padding: 10px; border-right: 1px solid var(--rule); overflow-y: auto; background: var(--well); }
+  .places button, .folders button { width: 100%; text-align: left; border: 0; background: transparent; color: var(--ink); font-weight: 500;
+                                    border-radius: 5px; padding: 7px 10px; min-height: 36px; display: flex; justify-content: space-between; gap: 8px; }
+  .places button:hover, .folders button:hover { background: var(--rule); }
+  .places button[aria-current="true"] { box-shadow: inset 3px 0 0 var(--mark); background: var(--sheet); }
+  .picker-main { display: flex; flex-direction: column; min-height: 0; padding: 12px 14px 0; }
+  .where { display: flex; gap: 10px; align-items: center; }
+  .where button { padding: 4px 12px; min-height: 34px; flex: 0 0 auto; }
+  .where code { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; font-size: .8rem; }
+  .folders { list-style: none; margin: 10px 0 0; padding: 0 0 10px; overflow-y: auto; flex: 1 1 auto; }
+  .folders .empty { color: var(--muted); padding: 10px; }
+  .folders .go { color: var(--muted); }
+  .picker footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 20px; border-top: 1px solid var(--rule); }
+
+  /* ---- small screens: the strip lies down along the top ---- */
+  @media (max-width: 860px) {
+    .app { display: block; }
+    .side { position: static; height: auto; padding: 16px 0 12px; border-right: 0; overflow: visible; }
+    .brand { padding: 0 18px 12px; }
+    .strip { flex-direction: row; overflow-x: auto; margin: 0; padding: 16px 18px; gap: 8px; scrollbar-width: thin; }
+    .strip::before, .strip::after { left: 0; right: 0; top: 0; bottom: auto; width: auto; height: 10px;
+      background: radial-gradient(ellipse 4.5px 3px at 9px 5px, var(--hole) 94%, transparent 100%) 0 0 / 18px 10px repeat-x; }
+    .strip::after { top: auto; bottom: 0; }
+    .frame { flex: 0 0 auto; min-width: 128px; padding: 9px 12px; }
+    .frame small { display: none; }
+    .side-foot { padding: 12px 18px 0; display: flex; flex-wrap: wrap; gap: 4px 18px; align-items: baseline; }
+    #libstatus { margin: 0; }
+    #libstatus b { display: inline; font-size: 1.1rem; }
+    .promise .more { display: none; }
+    main { padding-top: 26px; }
+    h1 { font-size: 1.65rem; }
+    .picker-body { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
+    .places { display: flex; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--rule); padding: 8px; gap: 6px; }
+    .places li { flex: 0 0 auto; }
+    .places button { white-space: nowrap; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .progress > div { transition: none; }
+    .progress.indeterminate > div { animation: none; width: 100%; opacity: .5; }
+  }
 </style>
 </head>
 <body>
-<main>
-  <header>
-    <h1>photos-toolkit</h1>
-    <span class="sub">Find duplicate and look-alike photos, and crop phone screenshots</span>
-    <span id="libstatus" role="status"></span>
-  </header>
+<a class="skip" href="#main">Skip to the content</a>
+<div class="app">
+  <aside class="side">
+    <div class="brand">
+      <span class="brand-name">photos-toolkit</span>
+      <span class="brand-sub">Duplicates, screenshots and albums for your photo folders</span>
+    </div>
+    <nav class="strip" id="strip" aria-label="Steps">
+      <button class="frame" type="button" data-panel="scan" aria-current="page">Read photos<small>Choose a folder</small></button>
+      <button class="frame" type="button" data-panel="find">Find duplicates<small>Exact copies and look-alikes</small></button>
+      <button class="frame" type="button" data-panel="crop">Crop screenshots<small>Keep just the picture</small></button>
+      <button class="frame" type="button" data-panel="out">Albums and reports<small>Sort and export</small></button>
+      <button class="frame" type="button" data-panel="adv">Command box<small>Type any command</small></button>
+    </nav>
+    <div class="side-foot">
+      <p id="libstatus" role="status"></p>
+      <p class="promise"><strong>Your original photos are never modified or deleted.</strong>
+        <span class="more">This page only reads them. Albums, reports and cropped screenshots are new files written to folders you choose.</span></p>
+    </div>
+  </aside>
 
-  <div class="safe">
-    <strong>Your original photos are never modified or deleted.</strong>
-    This page only reads them. Albums, reports and cropped screenshots are new files written to folders you choose.
+  <main id="main">
+    <!-- ================= Read photos ================= -->
+    <section class="panel" id="p-scan" aria-labelledby="h-scan">
+      <div class="phead">
+        <h1 id="h-scan" tabindex="-1">Read your photos</h1>
+        <p class="lede">Choose a folder of photos. A plain folder works, and so does an unzipped Google Takeout export. Photos that were already read are skipped, so it is safe to run again.</p>
+      </div>
+      <div class="sheet">
+        <div class="row" style="margin-top:0">
+          <div class="field grow"><label for="folder">Photo folder</label>
+            <div class="pathbox">
+              <input class="path" id="folder" type="text" autocomplete="off" spellcheck="false" placeholder="Full path of the folder">
+              <button type="button" class="secondary browse" data-for="folder" data-title="Choose the folder with your photos">Browse…</button>
+            </div>
+            <div class="recents" data-for="folder" hidden></div></div>
+          <div class="field" style="min-width:110px;max-width:130px"><label for="limit">Limit (optional)</label>
+            <input id="limit" type="number" min="1" placeholder="all"></div>
+          <button id="scanbtn">Scan folder</button>
+        </div>
+        <div class="progress" id="scanprog"><div></div></div>
+        <div class="progmsg" id="scanmsg" aria-live="polite"></div>
+        <div id="scanres"></div>
+      </div>
+    </section>
+
+    <!-- ================= Find duplicates ================= -->
+    <section class="panel" id="p-find" aria-labelledby="h-find" hidden>
+      <div class="phead">
+        <h1 id="h-find" tabindex="-1">Find duplicates</h1>
+        <p class="lede">Group photos that are exact copies or that look alike. Nothing is deleted: the photo marked Keep is only a suggestion.</p>
+      </div>
+      <div class="needscan" hidden><strong>No photos have been read yet.</strong><button type="button" class="secondary" data-go="scan">Read photos first</button></div>
+      <div class="sheet">
+        <div class="row" style="margin-top:0">
+          <div class="field"><label for="mode">Mode</label>
+            <select id="mode">
+              <option value="auto">Auto: exact first, then similar</option>
+              <option value="exact">Exact copies only</option>
+              <option value="similar">Similar photos</option>
+            </select></div>
+          <div class="field"><label for="method">Method</label>
+            <select id="method"><option value="phash">pHash (default)</option><option value="dhash">dHash</option><option value="both">Both (stricter)</option></select></div>
+          <div class="field grow"><label for="dist">Threshold: <strong id="distval">8</strong> of 64 bits may differ</label>
+            <input id="dist" type="range" min="0" max="32" value="8">
+            <div class="range-labels"><span>stricter</span><span>looser</span></div></div>
+        </div>
+        <div class="row">
+          <label class="check"><input id="albumcopies" type="checkbox"> Show Takeout album copies</label>
+          <label class="check" title="Also compares every photo turned 90, 180 and 270 degrees. Slower, with more candidates to review. Photos scanned earlier need the command rehash once."><input id="rotations" type="checkbox"> Also find turned copies</label>
+          <button id="findbtn">Find duplicates</button>
+        </div>
+        <div class="progress" id="findprog"><div></div></div>
+      </div>
+      <div class="summary" id="findsum" aria-live="polite"></div>
+      <div id="groups"></div>
+      <div class="row"><button class="secondary" id="more" style="display:none">Show more groups</button></div>
+    </section>
+
+    <!-- ================= Crop screenshots ================= -->
+    <section class="panel" id="p-crop" aria-labelledby="h-crop" hidden>
+      <div class="phead">
+        <h1 id="h-crop" tabindex="-1">Crop screenshots</h1>
+        <p class="lede">Find phone screenshots (Instagram posts, stories, memes) and crop each one down to its picture. Look at every suggestion first, tick the ones to crop, then write the copies. Your screenshots are never changed: the cropped copies are new files.</p>
+      </div>
+      <div class="needscan" hidden><strong>No photos have been read yet.</strong><button type="button" class="secondary" data-go="scan">Read photos first</button></div>
+      <div class="sheet">
+        <div class="row" style="margin-top:0">
+          <div class="field grow"><label for="cropfolder">Only this folder (optional)</label>
+            <div class="pathbox">
+              <input class="path" id="cropfolder" type="text" autocomplete="off" spellcheck="false" placeholder="Leave empty to look through every folder you read">
+              <button type="button" class="secondary browse" data-for="cropfolder" data-title="Choose the folder with your screenshots">Browse…</button>
+            </div>
+            <div class="recents" data-for="cropfolder" hidden></div></div>
+          <button id="cropfind">Find screenshots</button>
+        </div>
+        <div class="progress" id="cropprog"><div></div></div>
+        <div class="progmsg" id="cropmsg" aria-live="polite"></div>
+        <div id="cropfindsum" aria-live="polite"></div>
+        <div class="row">
+          <div class="field" style="min-width:160px;max-width:200px"><label for="cropfilter">Show</label>
+            <select id="cropfilter">
+              <option value="">All</option><option value="proposed">Waiting</option><option value="approved">Approved</option>
+              <option value="rejected">Rejected</option><option value="applied">Cropped</option>
+            </select></div>
+          <button class="secondary" id="cropapprove">Approve all with clear edges</button>
+          <span id="cropsum" class="sub" role="status"></span>
+        </div>
+      </div>
+      <div id="croplist"></div>
+      <div class="row" style="margin-bottom:22px"><button class="secondary" id="cropmore" style="display:none">Show more</button></div>
+
+      <div class="sheet">
+        <h2>Write the cropped copies</h2>
+        <p class="sub">Only approved screenshots are cropped. Each result is a new file named like <code>photo-cropped.jpg</code>; an existing file is never overwritten.</p>
+        <div class="row">
+          <div class="field grow"><label for="cropdir">Folder for the cropped copies (optional)</label>
+            <div class="pathbox">
+              <input class="path" id="cropdir" type="text" autocomplete="off" spellcheck="false" placeholder="Leave empty to use the toolkit's own folder">
+              <button type="button" class="secondary browse" data-for="cropdir" data-title="Choose where the cropped copies go">Browse…</button>
+            </div>
+            <div class="recents" data-for="cropdir" hidden></div></div>
+          <label class="check"><input id="cropdry" type="checkbox" checked> Dry run (show what would happen, change nothing)</label>
+        </div>
+        <div class="row">
+          <button id="cropplan">Preview crops</button>
+          <button id="cropconfirm" class="secondary" disabled>Confirm and write cropped copies</button>
+        </div>
+        <div class="msg info" id="crophint">Dry run is on. Untick it to enable the Confirm button.</div>
+        <pre class="out" id="cropout" aria-live="polite"></pre>
+      </div>
+    </section>
+
+    <!-- ================= Albums and reports ================= -->
+    <section class="panel" id="p-out" aria-labelledby="h-out" hidden>
+      <div class="phead">
+        <h1 id="h-out" tabindex="-1">Albums and reports</h1>
+        <p class="lede">Turn the groups from the last search into album folders, or into a report you can open in a browser or a spreadsheet.</p>
+      </div>
+      <div class="needscan" hidden><strong>No photos have been read yet.</strong><button type="button" class="secondary" data-go="scan">Read photos first</button></div>
+      <div class="sheet">
+        <h2>Album folders</h2>
+        <p class="sub">One folder per group, holding links to the photos. Leave the folder empty to use the toolkit's own folder.</p>
+        <div class="row">
+          <div class="field grow"><label for="albumdir">Albums folder (optional)</label>
+            <div class="pathbox">
+              <input class="path" id="albumdir" type="text" autocomplete="off" spellcheck="false" placeholder="Leave empty to use the toolkit's own folder">
+              <button type="button" class="secondary browse" data-for="albumdir" data-title="Choose where the album folders go">Browse…</button>
+            </div>
+            <div class="recents" data-for="albumdir" hidden></div></div>
+          <label class="check"><input id="dryrun" type="checkbox" checked> Dry run (show what would happen, change nothing)</label>
+        </div>
+        <div class="row">
+          <button id="planbtn">Preview albums</button>
+          <button id="confirmbtn" class="secondary" disabled>Confirm and create albums</button>
+        </div>
+        <div class="msg info" id="albumhint">Dry run is on. Untick it to enable the Confirm button.</div>
+        <pre class="out" id="albumout" aria-live="polite"></pre>
+      </div>
+      <div class="sheet">
+        <h2>Report file</h2>
+        <div class="row">
+          <div class="field"><label for="repfmt">Format</label>
+            <select id="repfmt"><option value="html">HTML (pictures, open in a browser)</option><option value="csv">CSV (Excel, Sheets)</option><option value="json">JSON</option></select></div>
+          <div class="field grow"><label for="repdir">Reports folder (optional)</label>
+            <div class="pathbox">
+              <input class="path" id="repdir" type="text" autocomplete="off" spellcheck="false" placeholder="Leave empty to use the toolkit's own folder">
+              <button type="button" class="secondary browse" data-for="repdir" data-title="Choose where the report goes">Browse…</button>
+            </div>
+            <div class="recents" data-for="repdir" hidden></div></div>
+          <button id="repbtn">Export report</button>
+        </div>
+        <pre class="out" id="repout" aria-live="polite"></pre>
+        <p id="replink" style="margin-top:8px"></p>
+      </div>
+    </section>
+
+    <!-- ================= Command box ================= -->
+    <section class="panel" id="p-adv" aria-labelledby="h-adv" hidden>
+      <div class="phead">
+        <h1 id="h-adv" tabindex="-1">Command box</h1>
+        <p class="lede">Type any command, like <code>status</code>, <code>find --mode similar</code> or <code>tools</code>. Everything on this page is built from the same commands.</p>
+      </div>
+      <div class="sheet">
+        <form id="cmdform" class="row" style="margin-top:0">
+          <div class="field grow"><label for="cmd">Command</label><input id="cmd" type="text" autocomplete="off" spellcheck="false" placeholder="status"></div>
+          <button type="submit" id="cmdrun">Run</button>
+        </form>
+        <div class="chips" id="chips" aria-label="Available commands"></div>
+        <pre class="out" id="cmdout" aria-live="polite"></pre>
+      </div>
+    </section>
+  </main>
+</div>
+
+<dialog id="picker" aria-labelledby="picker-title">
+  <div class="picker">
+    <header>
+      <h2 id="picker-title">Choose a folder</h2>
+      <button type="button" class="secondary" id="pickerclose">Cancel</button>
+    </header>
+    <div class="picker-body">
+      <ul class="places" id="places" aria-label="Places"></ul>
+      <div class="picker-main">
+        <div class="where"><button type="button" class="secondary" id="pickerup">Up</button><code id="pickerpath"></code></div>
+        <p class="small" id="pickernote" style="margin:8px 0 0" role="status"></p>
+        <ul class="folders" id="pickerlist" aria-label="Folders"></ul>
+      </div>
+    </div>
+    <footer>
+      <span class="sub" id="pickercount"></span>
+      <button type="button" id="pickeruse">Use this folder</button>
+    </footer>
   </div>
-
-  <section class="card" aria-labelledby="h-cmd">
-    <h2 id="h-cmd">Command box</h2>
-    <p class="sub">Type any command, like <code>status</code>, <code>find --mode similar</code> or <code>tools</code>.</p>
-    <form id="cmdform" class="row" style="margin-top:6px">
-      <div class="field grow"><label for="cmd">Command</label><input id="cmd" type="text" autocomplete="off" spellcheck="false" placeholder="status"></div>
-      <button type="submit" id="cmdrun">Run</button>
-    </form>
-    <div class="chips" id="chips" aria-label="Available commands"></div>
-    <pre class="out" id="cmdout" aria-live="polite"></pre>
-  </section>
-
-  <section class="card" aria-labelledby="h-scan">
-    <h2 id="h-scan">1. Read your photos</h2>
-    <p class="sub">A plain folder of photos works, and so does an unzipped Google Takeout folder. Already-read photos are skipped, so you can repeat this safely.</p>
-    <div class="row">
-      <div class="field grow"><label for="folder">Photo folder (full path)</label>
-        <input id="folder" type="text" autocomplete="off" spellcheck="false" placeholder="/Users/you/Pictures/photos  or  C:\Users\you\Pictures"></div>
-      <div class="field" style="min-width:110px;max-width:130px"><label for="limit">Limit (optional)</label>
-        <input id="limit" type="number" min="1" placeholder="all"></div>
-      <button id="scanbtn">Scan folder</button>
-    </div>
-    <div class="progress" id="scanprog"><div></div></div>
-    <div class="progmsg" id="scanmsg" aria-live="polite"></div>
-    <div id="scanres"></div>
-  </section>
-
-  <section class="card" aria-labelledby="h-find">
-    <h2 id="h-find">2. Find duplicates</h2>
-    <div class="row">
-      <div class="field"><label for="mode">Mode</label>
-        <select id="mode">
-          <option value="auto">Auto: exact first, then similar</option>
-          <option value="exact">Exact copies only</option>
-          <option value="similar">Similar photos</option>
-        </select></div>
-      <div class="field"><label for="method">Method</label>
-        <select id="method"><option value="phash">pHash (default)</option><option value="dhash">dHash</option><option value="both">Both (stricter)</option></select></div>
-      <div class="field grow"><label for="dist">Threshold: <strong id="distval">8</strong> of 64 bits may differ</label>
-        <input id="dist" type="range" min="0" max="32" value="8">
-        <div class="range-labels"><span>stricter</span><span>looser</span></div></div>
-      <label class="check"><input id="albumcopies" type="checkbox"> Show Takeout album copies</label>
-      <button id="findbtn">Find duplicates</button>
-    </div>
-    <div class="progress" id="findprog"><div></div></div>
-    <div class="summary" id="findsum" aria-live="polite"></div>
-    <div id="groups"></div>
-    <div class="row"><button class="secondary" id="more" style="display:none">Show more groups</button></div>
-  </section>
-
-  <section class="card" aria-labelledby="h-out">
-    <h2 id="h-out">3. Albums and reports</h2>
-    <h3 style="font-size:1rem;margin:10px 0 0">Album folders</h3>
-    <p class="sub">One folder per group, holding links to the photos. Leave the folder empty to use the toolkit's own folder.</p>
-    <div class="row">
-      <div class="field grow"><label for="albumdir">Albums folder (full path, optional)</label>
-        <input id="albumdir" type="text" autocomplete="off" spellcheck="false" placeholder="/Users/you/Pictures/photos-toolkit-albums"></div>
-      <label class="check"><input id="dryrun" type="checkbox" checked> Dry run (show what would happen, change nothing)</label>
-    </div>
-    <div class="row">
-      <button id="planbtn">Preview albums</button>
-      <button id="confirmbtn" class="secondary" disabled>Confirm and create albums</button>
-    </div>
-    <div class="msg info" id="albumhint">Dry run is on. Untick it to enable the Confirm button.</div>
-    <pre class="out" id="albumout" aria-live="polite"></pre>
-
-    <h3 style="font-size:1rem;margin:22px 0 0">Report file</h3>
-    <div class="row">
-      <div class="field"><label for="repfmt">Format</label>
-        <select id="repfmt"><option value="html">HTML (pictures, open in a browser)</option><option value="csv">CSV (Excel, Sheets)</option><option value="json">JSON</option></select></div>
-      <div class="field grow"><label for="repdir">Reports folder (full path, optional)</label>
-        <input id="repdir" type="text" autocomplete="off" spellcheck="false" placeholder="/Users/you/Documents/photo-reports"></div>
-      <button id="repbtn">Export report</button>
-    </div>
-    <pre class="out" id="repout" aria-live="polite"></pre>
-    <p id="replink" style="margin-top:8px"></p>
-  </section>
-  <section class="card" aria-labelledby="h-crop">
-    <h2 id="h-crop">4. Crop screenshots</h2>
-    <p class="sub">Finds phone screenshots (Instagram posts, stories, memes) and suggests a crop to just the picture. Look at each one, tick the ones to crop, then write the cropped copies. Your screenshots are never changed: the cropped copies are new files.</p>
-    <div class="row">
-      <div class="field grow"><label for="cropfolder">Only this folder (full path, optional)</label>
-        <input id="cropfolder" type="text" autocomplete="off" spellcheck="false" placeholder="/Users/you/Pictures/phone-screenshots"></div>
-      <button id="cropfind">Find screenshots</button>
-    </div>
-    <div class="progress" id="cropprog"><div></div></div>
-    <div class="progmsg" id="cropmsg" aria-live="polite"></div>
-    <div id="cropfindsum" aria-live="polite"></div>
-    <div class="row">
-      <div class="field" style="min-width:160px;max-width:200px"><label for="cropfilter">Show</label>
-        <select id="cropfilter">
-          <option value="">All</option><option value="proposed">Waiting</option><option value="approved">Approved</option>
-          <option value="rejected">Rejected</option><option value="applied">Cropped</option>
-        </select></div>
-      <button class="secondary" id="cropapprove">Approve all with clear edges</button>
-      <span id="cropsum" class="sub" role="status"></span>
-    </div>
-    <div id="croplist"></div>
-    <div class="row"><button class="secondary" id="cropmore" style="display:none">Show more</button></div>
-
-    <h3 style="font-size:1rem;margin:22px 0 0">Write the cropped copies</h3>
-    <p class="sub">Only approved (ticked) screenshots are cropped. Each result is a new file named like <code>photo-cropped.jpg</code>; an existing file is never overwritten.</p>
-    <div class="row">
-      <div class="field grow"><label for="cropdir">Folder for the cropped copies (full path, optional)</label>
-        <input id="cropdir" type="text" autocomplete="off" spellcheck="false" placeholder="/Users/you/Pictures/cropped-screenshots"></div>
-      <label class="check"><input id="cropdry" type="checkbox" checked> Dry run (show what would happen, change nothing)</label>
-    </div>
-    <div class="row">
-      <button id="cropplan">Preview crops</button>
-      <button id="cropconfirm" class="secondary" disabled>Confirm and write cropped copies</button>
-    </div>
-    <div class="msg info" id="crophint">Dry run is on. Untick it to enable the Confirm button.</div>
-    <pre class="out" id="cropout" aria-live="polite"></pre>
-  </section>
-</main>
+</dialog>
 
 <script>
 "use strict";
@@ -240,6 +443,12 @@ function h(tag, props, ...kids) {
   return node;
 }
 const fmtBytes = (n) => { let v = n; for (const u of ["B","KB","MB","GB"]) { if (v < 1024) return (u === "B" ? v.toFixed(0) : v.toFixed(1)) + " " + u; v /= 1024; } return v.toFixed(1) + " TB"; };
+
+// Small conveniences kept in this browser only (the page works the same when storage is blocked).
+const store = {
+  get(key) { try { return JSON.parse(localStorage.getItem("pt." + key) || "null"); } catch (e) { return null; } },
+  set(key, value) { try { localStorage.setItem("pt." + key, JSON.stringify(value)); } catch (e) { /* ignore */ } },
+};
 
 async function api(path, options) {
   const opts = Object.assign({ headers: {} }, options || {});
@@ -288,15 +497,100 @@ function notice(parent, kind, text) {
   parent.replaceChildren(text ? h("div", { class: "msg " + kind, role: kind === "error" ? "alert" : "status" }, text) : "");
 }
 
+// ---------- steps (the film strip) ----------
+const PANELS = ["scan", "find", "crop", "out", "adv"];
+function showPanel(name, focus) {
+  if (!PANELS.includes(name)) name = "scan";
+  PANELS.forEach((p) => { $("p-" + p).hidden = p !== name; });
+  document.querySelectorAll(".frame").forEach((f) => {
+    if (f.dataset.panel === name) f.setAttribute("aria-current", "page"); else f.removeAttribute("aria-current");
+  });
+  store.set("panel", name);
+  if (location.hash !== "#" + name) history.replaceState(null, "", "#" + name);
+  if (focus) { $("h-" + name).focus({ preventScroll: true }); window.scrollTo(0, 0); }
+}
+document.querySelectorAll("[data-panel]").forEach((b) => b.addEventListener("click", () => showPanel(b.dataset.panel, true)));
+document.addEventListener("click", (ev) => {
+  const go = ev.target.closest && ev.target.closest("[data-go]");
+  if (go) showPanel(go.dataset.go, true);
+});
+window.addEventListener("hashchange", () => showPanel(location.hash.slice(1), false));
+
 // ---------- library status ----------
 async function refreshStatus() {
+  let total = 0;
   try {
     const d = await api("/api/status");
-    $("libstatus").textContent = d.total_photos
-      ? d.total_photos + " photos in the index (" + fmtBytes(d.total_size_bytes) + ")"
-      : "The index is empty. Start with step 1.";
+    total = d.total_photos;
+    $("libstatus").replaceChildren(...(total
+      ? [h("b", {}, total.toLocaleString()), "photos read, " + fmtBytes(d.total_size_bytes)]
+      : ["No photos read yet."]));
   } catch (e) { $("libstatus").textContent = ""; }
+  document.querySelectorAll(".needscan").forEach((n) => { n.hidden = total > 0; });
+  return total;
 }
+
+// ---------- folders: remembered ones, and the folder picker ----------
+const PATH_KIND = { folder: "photos", cropfolder: "photos", albumdir: "albums", repdir: "reports", cropdir: "crops" };
+function recentFolders(kind) { const list = store.get("recent." + kind); return Array.isArray(list) ? list : []; }
+function remember(inputId) {
+  const value = $(inputId).value.trim();
+  if (!value) return;
+  const kind = PATH_KIND[inputId];
+  store.set("recent." + kind, [value, ...recentFolders(kind).filter((v) => v !== value)].slice(0, 5));
+  showRecents();
+}
+function showRecents() {
+  document.querySelectorAll(".recents").forEach((box) => {
+    const input = $(box.dataset.for), list = recentFolders(PATH_KIND[box.dataset.for]);
+    box.hidden = !list.length;
+    box.replaceChildren(h("span", {}, "Recent:"), ...list.map((p) => {
+      const name = p.split(/[\\/]/).filter(Boolean).pop() || p;
+      return Object.assign(h("button", { type: "button", class: "secondary", title: p }, name),
+        { onclick: () => { input.value = p; input.focus(); } });
+    }));
+  });
+}
+
+const picker = { target: null, current: null, placesShown: false };
+async function pickerLoad(path) {
+  try {
+    const d = await api("/api/folders?path=" + encodeURIComponent(path || ""));
+    picker.current = d;
+    $("pickerpath").textContent = d.path;
+    $("pickerup").disabled = !d.parent;
+    $("pickernote").textContent = d.note || "";
+    $("pickerlist").replaceChildren(...(d.folders.length
+      ? d.folders.map((f) => h("li", {}, Object.assign(
+          h("button", { type: "button" }, h("span", {}, f.name), h("span", { class: "go", "aria-hidden": "true" }, "›")),
+          { onclick: () => pickerLoad(f.path) })))
+      : [h("li", { class: "empty" }, d.readable === false ? "This folder can't be opened." : "No folders in here.")]));
+    $("pickerlist").scrollTop = 0;
+    $("pickercount").textContent = d.photos_here
+      ? d.photos_here + (d.photos_here === 1 ? " photo" : " photos") + " in this folder"
+      : "No photos directly in this folder";
+    $("places").replaceChildren(...d.places.map((p) => {
+      const here = d.path === p.path || d.path.startsWith(p.path + d.separator);
+      const button = Object.assign(h("button", { type: "button" }, p.name), { onclick: () => pickerLoad(p.path) });
+      if (here) button.setAttribute("aria-current", "true");
+      return h("li", {}, button);
+    }));
+    $("pickeruse").disabled = false;
+  } catch (e) { $("pickernote").textContent = e.message; $("pickeruse").disabled = true; }
+}
+document.querySelectorAll(".browse").forEach((b) => b.addEventListener("click", () => {
+  picker.target = b.dataset.for;
+  $("picker-title").textContent = b.dataset.title || "Choose a folder";
+  $("picker").showModal();
+  pickerLoad($(picker.target).value.trim());
+}));
+$("pickerup").addEventListener("click", () => { if (picker.current && picker.current.parent) pickerLoad(picker.current.parent); });
+$("pickerclose").addEventListener("click", () => $("picker").close());
+$("picker").addEventListener("click", (ev) => { if (ev.target === $("picker")) $("picker").close(); });
+$("pickeruse").addEventListener("click", () => {
+  if (picker.target && picker.current) { $(picker.target).value = picker.current.path; $(picker.target).focus(); }
+  $("picker").close();
+});
 
 // ---------- command box ----------
 $("cmdform").addEventListener("submit", async (ev) => {
@@ -310,10 +604,25 @@ $("cmdform").addEventListener("submit", async (ev) => {
   });
 });
 
-// ---------- 1. scan ----------
+// ---------- read photos ----------
+function scanResult(job) {
+  const d = job.data || {};
+  const out = h("div", {});
+  out.append(h("div", { class: "stats" },
+    ...[[d.images_found, "found"], [d.scanned, "read now"], [d.skipped_cached, "already known"], [d.failed, "could not be read"]]
+      .map(([n, label]) => h("div", { class: "stat" }, h("b", {}, (n || 0).toLocaleString()), h("span", {}, label)))));
+  if (d.removed_from_index) out.append(h("p", { class: "small" }, d.removed_from_index + " photo(s) that no longer exist were removed from the list."));
+  if ((d.notes || []).length) out.append(h("ul", { class: "notes" }, ...d.notes.map((n) => h("li", {}, n))));
+  if ((d.warnings || []).length) out.append(h("ul", { class: "notes warn" }, ...d.warnings.map((n) => h("li", {}, n))));
+  if (d.scanned || d.skipped_cached) {
+    out.append(h("div", { class: "next" }, Object.assign(h("button", { type: "button" }, "Find duplicates"), { onclick: () => showPanel("find", true) })));
+  }
+  return out;
+}
+
 $("scanbtn").addEventListener("click", async () => {
   const folder = $("folder").value.trim();
-  if (!folder) { notice($("scanres"), "error", "Type the full path of a folder with photos."); return; }
+  if (!folder) { notice($("scanres"), "error", "Choose a folder with Browse, or paste its full path."); return; }
   const args = { folder };
   if ($("limit").value) args.limit = parseInt($("limit").value, 10);
   const bar = progressBar("scanprog", "scanmsg");
@@ -322,14 +631,15 @@ $("scanbtn").addEventListener("click", async () => {
     bar.show();
     try {
       const job = await run("scan", args, bar.update);
-      $("scanres").replaceChildren(h("pre", { class: "out" }, job.text));
+      $("scanres").replaceChildren(scanResult(job));
+      remember("folder");
       refreshStatus();
     } catch (e) { notice($("scanres"), "error", e.message); }
     finally { bar.hide(); $("scanmsg").textContent = ""; }
   });
 });
 
-// ---------- 2. find + grouped thumbnails ----------
+// ---------- find duplicates + grouped thumbnails ----------
 $("dist").addEventListener("input", () => { $("distval").textContent = $("dist").value; });
 const state = { offset: 0, total: 0, albumCopies: false };
 const PAGE = 10;
@@ -339,10 +649,11 @@ function tile(m) {
   const when = m.taken_at ? m.taken_at.slice(0, 10) : "date unknown";
   const node = h("div", { class: "tile" + (m.is_keeper ? " keep" : "") },
     thumb,
-    h("span", { class: "badge" }, m.is_keeper ? "KEEP" : "duplicate"),
+    h("span", { class: "badge" }, m.is_keeper ? "Keep" : "Duplicate"),
     h("div", { class: "fname" }, m.file_name),
     h("div", { class: "small" }, m.width + "×" + m.height + " · " + fmtBytes(m.size) + " · " + when),
     h("div", { class: "small" }, m.is_keeper ? "suggested best photo" : m.distance_to_keeper + " bit(s) from the keeper"),
+    m.rotation_degrees ? h("div", { class: "small" }, "Turned copy: turn " + m.rotation_degrees + "° counter-clockwise to match the keeper") : "",
     h("div", { class: "small", title: m.path }, m.path));
   node.dataset.photo = m.photo_id;
   return node;
@@ -351,7 +662,7 @@ function tile(m) {
 function groupCard(g) {
   const kind = g.match_type === "exact" ? "Exact copies" : "Look alike";
   const card = h("section", { class: "group" },
-    h("h3", {}, "Group " + g.group_id + " · " + kind),
+    h("h3", {}, "Group " + g.group_id + ": " + kind),
     h("div", { class: "meta" }, g.member_count + " photos · score " + g.score.toFixed(2) + " · " + g.reclaimable_files +
       " file(s) / " + fmtBytes(g.reclaimable_bytes) + " could go" + (g.album_copy ? " · Takeout album copies" : "")),
     h("div", { class: "tiles" }, ...g.members.map(tile)));
@@ -393,11 +704,12 @@ $("findbtn").addEventListener("click", async () => {
     bar.show();
     try {
       const job = await run("find", { mode: $("mode").value, method: $("method").value, max_distance: parseInt($("dist").value, 10),
-                                      include_album_copies: state.albumCopies, max_groups: 1 });
+                                      include_album_copies: state.albumCopies, max_groups: 1,
+                                      rotations: $("rotations").checked });
       const d = job.data;
       const sum = h("div", {}, h("p", {}, h("strong", {}, d.message)),
         h("p", { class: "sub" }, d.groups_total + " group(s) · " + d.reclaimable_files + " file(s) / " + fmtBytes(d.reclaimable_bytes) +
-          " could go. Nothing is deleted: KEEP is only a suggestion."));
+          " could go. Nothing is deleted: Keep is only a suggestion."));
       d.notes.forEach((n) => sum.append(h("p", { class: "small" }, "• " + n)));
       $("findsum").replaceChildren(sum);
       await loadGroups(true);
@@ -407,7 +719,7 @@ $("findbtn").addEventListener("click", async () => {
 });
 $("more").addEventListener("click", () => busy(() => loadGroups(false).catch((e) => notice($("findsum"), "error", e.message))));
 
-// ---------- 3. albums (dry run first, then confirm) ----------
+// ---------- albums (dry run first, then confirm) ----------
 let plannedFor = null;   // the folder value of the last previewed plan
 function syncAlbumButtons() {
   const dry = $("dryrun").checked;
@@ -434,7 +746,7 @@ $("confirmbtn").addEventListener("click", () => busy(async () => {
   }
   if (!window.confirm("Create these album folders now? Your original photos will not be touched.")) return;
   $("albumout").textContent = "Creating…";
-  try { $("albumout").textContent = (await run("create-albums", Object.assign(albumArgs(), { yes: true }))).text; }
+  try { $("albumout").textContent = (await run("create-albums", Object.assign(albumArgs(), { yes: true }))).text; remember("albumdir"); }
   catch (e) { $("albumout").textContent = "Error: " + e.message; }
 }));
 
@@ -447,11 +759,12 @@ $("repbtn").addEventListener("click", () => busy(async () => {
   try {
     const job = await run("report", args);
     $("repout").textContent = job.text;
+    remember("repdir");
     $("replink").replaceChildren(h("a", { href: "/report/latest", target: "_blank", rel: "noopener" }, "Open the latest report"));
   } catch (e) { $("repout").textContent = "Error: " + e.message; }
 }));
 
-// ---------- 4. crop screenshots ----------
+// ---------- crop screenshots ----------
 // Every decision here is saved on the toolkit's side at once, but nothing is cropped until "Confirm and write".
 const crops = { offset: 0, total: 0, counts: null, images: new Map(), plannedFor: null };
 const CROP_PAGE = 20;
@@ -610,6 +923,7 @@ $("cropfind").addEventListener("click", async () => {
       const sum = h("div", {}, h("p", {}, h("strong", {}, d.message)));
       d.notes.forEach((n) => sum.append(h("p", { class: "small" }, "• " + n)));
       $("cropfindsum").replaceChildren(sum);
+      remember("cropfolder");
       crops.images.clear();
       $("cropfilter").value = "";
       await loadCrops(true);
@@ -654,6 +968,7 @@ $("cropconfirm").addEventListener("click", () => busy(async () => {
   $("cropout").textContent = "Writing…";
   try {
     $("cropout").textContent = (await run("crop", Object.assign(cropArgs(), { yes: true }))).text;
+    remember("cropdir");
     crops.plannedFor = null;
     await loadCrops(true);
   } catch (e) { $("cropout").textContent = "Error: " + e.message; }
@@ -663,8 +978,11 @@ $("cropconfirm").addEventListener("click", () => busy(async () => {
 (async function init() {
   syncAlbumButtons();
   syncCropButtons();
-  refreshStatus();
-  loadCrops(true).catch(() => { $("croplist").replaceChildren(h("p", { class: "sub" }, "No screenshots found yet. Scan a folder in step 1, then click “Find screenshots”.")); });
+  showRecents();
+  const total = await refreshStatus();
+  const wanted = location.hash.slice(1) || store.get("panel");
+  showPanel(total ? wanted : (PANELS.includes(wanted) && wanted === "adv" ? "adv" : "scan"), false);
+  loadCrops(true).catch(() => { $("croplist").replaceChildren(h("p", { class: "sub" }, "No screenshots found yet. Read a folder first, then click “Find screenshots”.")); });
   try {
     const info = await api("/api/info");
     $("chips").replaceChildren(...info.commands.map((c) =>

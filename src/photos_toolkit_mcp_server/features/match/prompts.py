@@ -29,6 +29,12 @@ def register_prompts(mcp: MCPServer, ctx: AppContext) -> None:
             "is an '-edited' copy). Say clearly when a similar group looks like different shots rather than "
             "copies, for example a burst.\n"
             "5. Work through at most five groups, then ask me whether to continue.\n"
+            "6. If I say some photos may have been rotated (for example by a messaging app or a scanner), "
+            "run library_get_status; if it says photos lack rotation fingerprints, run library_rehash_photos "
+            "first. Then search again with match_find_groups mode='similar' and rotations=true. A member with "
+            "rotation_degrees other than 0 is a turned copy: tell me how many degrees to turn it "
+            "counter-clockwise to match the keeper, and remind me that a rotation search gives more "
+            "false matches, so we should look at each group.\n"
             "Rules: you cannot delete anything and nothing here deletes anything. I will clean up Google "
             "Photos by hand in the app, so give me file names and dates I can search for."
         )

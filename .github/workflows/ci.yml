@@ -61,3 +61,12 @@ jobs:
           uv run photos-toolkit-client crop --no-input --output-dir "${{ runner.temp }}/crops" --yes
           test "$(ls "${{ runner.temp }}/crops" | wc -l)" -eq 2
 
+      - name: Smoke test the rotation search on made-up photos
+        shell: bash
+        env:
+          PHOTOS_TOOLKIT_DATA_DIR: ${{ runner.temp }}/photos-toolkit-rot-data
+        run: |
+          uv run python scripts/make_demo_photos.py "${{ runner.temp }}/rot-photos" --with-turned-copy
+          uv run photos-toolkit-client scan --no-input "${{ runner.temp }}/rot-photos"
+          uv run photos-toolkit-client rehash --no-input
+          uv run photos-toolkit-client find --no-input --mode similar --rotations | grep "turn 90 degrees counter-clockwise"

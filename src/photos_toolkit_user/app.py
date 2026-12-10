@@ -30,6 +30,8 @@ from photos_toolkit_mcp_client import PhotosToolkitClient, ToolCallError
 from photos_toolkit_mcp_client.commands import BY_NAME, CommandError, discover, execute, parse_line
 from photos_toolkit_mcp_client.formatting import format_result, strip_thumbnails
 
+from .folders import list_folder
+
 STATIC_DIR = Path(__file__).parent / "static"
 DEFAULT_PORT = 8765
 MAX_JOBS = 100
@@ -80,6 +82,7 @@ class RunRequest(BaseModel):
 class LineRequest(BaseModel):
     line: str
 
+
 class CropUpdate(BaseModel):
     """A decision about crop proposals. Only records the decision; nothing is cropped."""
 
@@ -88,7 +91,8 @@ class CropUpdate(BaseModel):
     status: str | None = None
     candidate: int | None = None
     box: list[int] | None = None
-    
+
+
 def _check_values(command: str, values: dict[str, Any]) -> None:
     cmd = BY_NAME.get(command)
     if cmd is None:
@@ -196,6 +200,10 @@ def create_app(port: int = DEFAULT_PORT, extra_allowed_hosts: set[str] | None = 
     async def status():
         return await quick("status", {})
 
+    @app.get("/api/folders")
+    async def folders(path: str = ""):
+        return await asyncio.to_thread(list_folder, path)
+
     @app.post("/api/run", status_code=202)
     async def run(body: RunRequest):
         try:
@@ -248,7 +256,7 @@ def create_app(port: int = DEFAULT_PORT, extra_allowed_hosts: set[str] | None = 
     async def crops_update(body: CropUpdate):
         return await quick("update-proposal", {"ids": body.proposal_ids, "all_sure": body.all_sure,
                                                "status": body.status, "candidate": body.candidate, "box": body.box})
-        
+
     return app
 
 

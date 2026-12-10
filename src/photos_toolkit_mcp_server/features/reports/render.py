@@ -34,7 +34,8 @@ def render_json(d: ReportData) -> str:
     doc = {
         "report": {"generated_at": d.created_at.isoformat(timespec="seconds"), "tool": "photos-toolkit"},
         "search": {k: d.run[k] for k in ("id", "created_at", "mode_requested", "mode_used", "method",
-                                         "max_distance", "photos_considered", "message")},
+                                         "max_distance", "photos_considered", "message")}
+                  | {"rotations": bool(d.run.get("rotations", 0))},
         "summary": {
             "library_photos": d.library_photos, "groups_total": d.groups_total, "groups_in_report": len(d.groups),
             "files_removable": d.files_removable, "bytes_reclaimable": d.bytes_reclaimable,
@@ -49,7 +50,7 @@ def render_json(d: ReportData) -> str:
 # ---------- CSV ----------
 
 CSV_COLUMNS = ["group_id", "match_type", "group_score", "album_copy", "role", "file_name", "path", "size_bytes",
-               "width", "height", "taken_at", "distance_to_keeper", "similarity", "group_reclaimable_bytes"]
+               "width", "height", "taken_at", "distance_to_keeper", "similarity", "turn_degrees_to_match", "group_reclaimable_bytes"]
 
 
 def _cell(value: object) -> object:
@@ -69,7 +70,7 @@ def render_csv(d: ReportData) -> str:
                 g.group_id, g.match_type, g.score, int(g.album_copy), "keep" if m.is_keeper else "duplicate",
                 m.file_name, m.path, m.size, m.width, m.height,
                 m.taken_at.isoformat() if m.taken_at else "", m.distance_to_keeper, m.similarity,
-                g.reclaimable_bytes,
+                m.rotation_degrees, g.reclaimable_bytes,
             )])
     return out.getvalue()
 
@@ -90,7 +91,7 @@ main{max-width:1100px;margin:0 auto;padding:24px 16px 64px}h1{margin:0 0 4px;fon
 .photo.keep{border-color:var(--keep);background:var(--keepbg)}.photo img,.noimg{display:block;width:100%;height:140px;object-fit:contain;border-radius:6px;background:#0001}
 .noimg{display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:.8rem}
 .badge{display:inline-block;font-size:.72rem;font-weight:700;color:#fff;background:var(--keep);border-radius:99px;padding:1px 8px}
-.badge.dup{background:var(--muted)}.name{font-weight:600;word-break:break-all;margin-top:6px}.small{color:var(--muted);font-size:.78rem;word-break:break-all}
+.badge.turn{background:#c77700}.badge.dup{background:var(--muted)}.name{font-weight:600;word-break:break-all;margin-top:6px}.small{color:var(--muted);font-size:.78rem;word-break:break-all}
 footer{color:var(--muted);font-size:.85rem;margin-top:32px}
 """
 
@@ -102,12 +103,15 @@ def _e(value: object) -> str:
 def _photo(m, thumb: str | None) -> str:
     img = f'<img src="{_e(thumb)}" alt="{_e(m.file_name)}">' if thumb else '<div class="noimg">no preview</div>'
     badge = '<span class="badge">KEEP</span>' if m.is_keeper else '<span class="badge dup">duplicate</span>'
+    if m.rotation_degrees:
+        badge += f' <span class="badge turn">turned copy</span>'
     taken = m.taken_at.strftime("%Y-%m-%d %H:%M") if m.taken_at else "date unknown"
     return (
         f'<div class="photo{" keep" if m.is_keeper else ""}">{img}{badge}'
         f'<div class="name">{_e(m.file_name)}</div>'
         f'<div class="small">{m.width}×{m.height} · {_e(format_bytes(m.size))}<br>{_e(taken)}<br>'
-        f'{"best photo of the group" if m.is_keeper else f"{m.distance_to_keeper} bit(s) from the keeper"}</div>'
+        f'{"best photo of the group" if m.is_keeper else f"{m.distance_to_keeper} bit(s) from the keeper"}'
+        f'{f"<br>turn {m.rotation_degrees}° counter-clockwise to match the keeper" if m.rotation_degrees else ""}</div>'
         f'<div class="small" title="{_e(m.path)}">{_e(m.path)}</div></div>'
     )
 
@@ -130,6 +134,9 @@ def render_html(d: ReportData) -> str:
         "(highest resolution, then largest file, then earliest date). It is only a suggestion: look at the "
         "photos before you clean anything up.</div>",
     ]
+    if d.run.get("rotations"):
+        parts.append('<div class="note">This search also looked for copies that were turned 90, 180 or 270 degrees. '
+                     'A photo marked "turned copy" is shown as it is stored; turn it as written to see the match.</div>')
     if d.stale:
         parts.append('<div class="note warn">The library changed after these results were made. Run the search again to refresh them.</div>')
     if len(d.groups) < d.groups_total:

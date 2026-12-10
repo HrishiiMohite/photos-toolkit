@@ -118,7 +118,8 @@ def _preview(d: dict) -> list[str]:
     for m in d["members"]:
         mark = "KEEP" if m["is_keeper"] else "    "
         thumb = "thumbnail ok" if m.get("thumbnail") else m.get("thumbnail_error") or "no thumbnail"
-        lines.append(f"   {mark}  {m['file_name']}  {m['width']}x{m['height']}  {human_bytes(m['size'])}  [{thumb}]")
+        turn = f"  [turn {m['rotation_degrees']} degrees counter-clockwise to match]" if m.get("rotation_degrees") else ""
+        lines.append(f"   {mark}  {m['file_name']}  {m['width']}x{m['height']}  {human_bytes(m['size'])}  [{thumb}]{turn}")
     return lines
 
 

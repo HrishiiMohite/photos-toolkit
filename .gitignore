@@ -25,3 +25,4 @@ Thumbs.db
 /reports/
 /photos/
 .env
+.ipynb_checkpoints/

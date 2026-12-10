@@ -1,0 +1,92 @@
+"""Read-only folder browsing for the web page's "Browse..." button.
+
+It only lists folder names (never file names or contents), skips hidden folders, and never
+changes anything. The web app listens on 127.0.0.1 only, so only this computer can use it.
+"""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from typing import Any
+
+PHOTO_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif"}
+MAX_FOLDERS = 1000
+
+
+def _home() -> Path:
+    return Path.home()
+
+
+def places() -> list[dict[str, str]]:
+    """Handy starting points that exist on this computer."""
+    found = [{"name": "Home", "path": str(_home())}]
+    for name in ("Pictures", "Desktop", "Documents", "Downloads"):
+        p = _home() / name
+        if p.is_dir():
+            found.append({"name": name, "path": str(p)})
+    if hasattr(os, "listdrives"):  # Windows, Python 3.12+
+        try:
+            for drive in os.listdrives():
+                found.append({"name": drive.rstrip("\\"), "path": drive})
+        except OSError:
+            pass
+    for root in ("/Volumes", "/media", "/mnt"):
+        p = Path(root)
+        if p.is_dir():
+            found.append({"name": root, "path": root})
+    return found
+
+
+def _nearest_existing(p: Path) -> Path:
+    while not p.exists() and p.parent != p:
+        p = p.parent
+    return p if p.exists() else _home()
+
+
+def list_folder(path_text: str | None) -> dict[str, Any]:
+    """List the sub-folders of a folder. Never raises for bad user input; explains in `note`."""
+    note = None
+    text = (path_text or "").strip()
+    if not text:
+        target = _home()
+    else:
+        raw = Path(os.path.expanduser(text))
+        if not raw.is_absolute():
+            target, note = _home(), "That is not a full path, so showing your home folder."
+        elif not raw.exists():
+            target = _nearest_existing(raw)
+            note = "That folder does not exist, so showing the closest one that does."
+        else:
+            target = raw
+    if target.is_file():
+        target = target.parent
+    try:
+        target = target.resolve()
+    except OSError:
+        pass
+
+    folders: list[dict[str, str]] = []
+    photos_here = 0
+    readable = True
+    truncated = False
+    try:
+        with os.scandir(target) as it:
+            for entry in it:
+                try:
+                    if entry.is_dir(follow_symlinks=True):
+                        if not entry.name.startswith("."):
+                            folders.append({"name": entry.name, "path": str(Path(target, entry.name))})
+                    elif os.path.splitext(entry.name)[1].lower() in PHOTO_SUFFIXES:
+                        photos_here += 1
+                except OSError:
+                    continue
+    except OSError:
+        readable = False
+        note = note or "This folder cannot be opened (no permission)."
+    folders.sort(key=lambda f: f["name"].lower())
+    if len(folders) > MAX_FOLDERS:
+        folders, truncated = folders[:MAX_FOLDERS], True
+    parent = str(target.parent) if target.parent != target else None
+    return {"path": str(target), "parent": parent, "folders": folders, "photos_here": photos_here,
+            "places": places(), "separator": os.sep, "note": note, "readable": readable,
+            "truncated": truncated}
