@@ -79,11 +79,7 @@ def test_page_has_browse_for_every_folder_field():
 
 
 def test_no_personal_paths_anywhere():
-    def visible(f: Path) -> bool:  # skip hidden folders such as .ipynb_checkpoints or .venv
-        return not any(part.startswith(".") for part in f.relative_to(ROOT).parts)
-
-    files = [f for f in list((ROOT / "src").rglob("*.py")) + list((ROOT / "src").rglob("*.html")) if visible(f)]
-    files.append(ROOT / "docs" / "USER_GUIDE.md")
-    assert files
+    files = list((ROOT / "src").rglob("*.py")) + list((ROOT / "src").rglob("*.html")) + [ROOT / "docs" / "USER_GUIDE.md"]
     for f in files:
-        assert "/Users/" not in f.read_text(encoding="utf-8"), f
+        text = f.read_text(encoding="utf-8")
+        assert "/Users/" not in text, f
