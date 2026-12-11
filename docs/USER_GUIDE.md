@@ -83,6 +83,17 @@ To cut phone screenshots down to just the picture (new files; originals untouche
 [docs/SCREENSHOTS.md](SCREENSHOTS.md). In the page it is the card **4. Crop screenshots**; in the terminal use
 `find-screenshots`, `review` and `crop`.
 
+## Converting formats
+
+On the **Fix photos** step, tick the formats you want to convert (HEIC by default), choose JPEG, PNG or
+WEBP, and click **Preview**. The preview lists every new file; nothing is written. Click **Convert now** to
+make them. Your originals are never changed, and an existing file is never overwritten (a name that is
+taken becomes `name (2).jpg`). The date, camera and place details and the colour profile are kept, the
+picture is turned upright, and the new file has the same file time as the original. Transparent pictures
+turn white when made into JPEG. In the terminal: `photos-toolkit-client convert --from heic --to jpeg`
+(add `--yes` to write). New files go to the folder you choose, or the toolkit's `converted` folder
+(`PHOTOS_TOOLKIT_CONVERTED_DIR`).
+
 ## 6. When something goes wrong
 
 | What you see | What to do |

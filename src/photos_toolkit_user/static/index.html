@@ -76,6 +76,8 @@
   .sheet > h2 { margin-bottom: 4px; }
   .sheet + .sheet { margin-top: 0; }
   .row { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: flex-end; margin-top: 14px; }
+  fieldset.row { border: 0; padding: 0; min-width: 0; align-items: center; }
+  fieldset.row legend { padding: 0; margin-bottom: -6px; font-size: .88rem; float: left; width: 100%; color: var(--muted, inherit); }
   .field { display: flex; flex-direction: column; gap: 5px; min-width: 150px; }
   .field.grow { flex: 1 1 300px; }
   label, .label { font-size: .84rem; color: var(--muted); }
@@ -224,6 +226,7 @@
       <button class="frame" type="button" data-panel="scan" aria-current="page">Read photos<small>Choose a folder</small></button>
       <button class="frame" type="button" data-panel="find">Find duplicates<small>Exact copies and look-alikes</small></button>
       <button class="frame" type="button" data-panel="crop">Crop screenshots<small>Keep just the picture</small></button>
+      <button class="frame" type="button" data-panel="fix">Fix photos<small>Convert formats</small></button>
       <button class="frame" type="button" data-panel="out">Albums and reports<small>Sort and export</small></button>
       <button class="frame" type="button" data-panel="adv">Command box<small>Type any command</small></button>
     </nav>
@@ -343,6 +346,54 @@
         </div>
         <div class="msg info" id="crophint">Dry run is on. Untick it to enable the Confirm button.</div>
         <pre class="out" id="cropout" aria-live="polite"></pre>
+      </div>
+    </section>
+
+    <!-- ================= Fix photos ================= -->
+    <section class="panel" id="p-fix" aria-labelledby="h-fix" hidden>
+      <div class="phead">
+        <h1 id="h-fix" tabindex="-1">Fix photos</h1>
+        <p class="lede">Every fix is saved as a new file in a folder you choose. Your original photos are never changed, and nothing is written until you confirm.</p>
+      </div>
+      <div class="needscan" hidden><strong>No photos have been read yet.</strong><button type="button" class="secondary" data-go="scan">Read photos first</button></div>
+      <div class="sheet">
+        <h2>Convert formats</h2>
+        <p class="sub">For example, turn iPhone HEIC photos into JPEG so every program can open them. The date, camera and place details are kept.</p>
+        <div class="row">
+          <div class="field grow"><label for="fixfolder">Only photos inside this folder (optional)</label>
+            <div class="pathbox">
+              <input class="path" id="fixfolder" type="text" autocomplete="off" spellcheck="false" placeholder="Leave empty for all photos you have read">
+              <button type="button" class="secondary browse" data-for="fixfolder" data-title="Choose the folder to convert">Browse…</button>
+            </div>
+            <div class="recents" data-for="fixfolder" hidden></div></div>
+        </div>
+        <fieldset class="row">
+          <legend class="small">Convert these formats</legend>
+          <label class="check"><input type="checkbox" class="cvfrom" value="heic" checked> HEIC</label>
+          <label class="check"><input type="checkbox" class="cvfrom" value="png"> PNG</label>
+          <label class="check"><input type="checkbox" class="cvfrom" value="webp"> WEBP</label>
+          <label class="check"><input type="checkbox" class="cvfrom" value="jpeg"> JPEG</label>
+        </fieldset>
+        <div class="row">
+          <div class="field"><label for="cvto">Make</label>
+            <select id="cvto"><option value="jpeg">JPEG (works everywhere)</option><option value="png">PNG (no quality loss)</option><option value="webp">WEBP (small files)</option></select></div>
+          <div class="field"><label for="cvquality">Quality (70-100)</label>
+            <input id="cvquality" type="number" min="70" max="100" value="92"></div>
+        </div>
+        <div class="row">
+          <div class="field grow"><label for="fixdir">Folder for the new files (optional)</label>
+            <div class="pathbox">
+              <input class="path" id="fixdir" type="text" autocomplete="off" spellcheck="false" placeholder="Leave empty to use the toolkit's own folder">
+              <button type="button" class="secondary browse" data-for="fixdir" data-title="Choose where the converted files go">Browse…</button>
+            </div>
+            <div class="recents" data-for="fixdir" hidden></div></div>
+        </div>
+        <div class="row">
+          <button id="cvplan">Preview</button>
+          <button id="cvgo" class="secondary" disabled>Convert now</button>
+        </div>
+        <div class="msg info" id="cvhint">Click Preview to see which files would be made. Nothing is written yet.</div>
+        <pre class="out" id="cvout" aria-live="polite"></pre>
       </div>
     </section>
 
@@ -487,18 +538,18 @@ function progressBar(barId, msgId) {
 }
 
 const busyButtons = ["scanbtn", "findbtn", "planbtn", "confirmbtn", "repbtn", "cmdrun", "more",
-                     "cropfind", "cropapprove", "cropplan", "cropconfirm", "cropmore"];
+                     "cropfind", "cropapprove", "cropplan", "cropconfirm", "cropmore", "cvplan", "cvgo"];
 async function busy(fn) {
   busyButtons.forEach((id) => { $(id).dataset.was = $(id).disabled ? "1" : ""; $(id).disabled = true; });
   try { return await fn(); }
-  finally { busyButtons.forEach((id) => { $(id).disabled = false; }); syncAlbumButtons(); syncCropButtons(); }
+  finally { busyButtons.forEach((id) => { $(id).disabled = false; }); syncAlbumButtons(); syncCropButtons(); syncFixButtons(); }
 }
 function notice(parent, kind, text) {
   parent.replaceChildren(text ? h("div", { class: "msg " + kind, role: kind === "error" ? "alert" : "status" }, text) : "");
 }
 
 // ---------- steps (the film strip) ----------
-const PANELS = ["scan", "find", "crop", "out", "adv"];
+const PANELS = ["scan", "find", "crop", "fix", "out", "adv"];
 function showPanel(name, focus) {
   if (!PANELS.includes(name)) name = "scan";
   PANELS.forEach((p) => { $("p-" + p).hidden = p !== name; });
@@ -531,7 +582,7 @@ async function refreshStatus() {
 }
 
 // ---------- folders: remembered ones, and the folder picker ----------
-const PATH_KIND = { folder: "photos", cropfolder: "photos", albumdir: "albums", repdir: "reports", cropdir: "crops" };
+const PATH_KIND = { folder: "photos", cropfolder: "photos", albumdir: "albums", repdir: "reports", cropdir: "crops", fixfolder: "photos", fixdir: "converted" };
 function recentFolders(kind) { const list = store.get("recent." + kind); return Array.isArray(list) ? list : []; }
 function remember(inputId) {
   const value = $(inputId).value.trim();
@@ -748,6 +799,51 @@ $("confirmbtn").addEventListener("click", () => busy(async () => {
   $("albumout").textContent = "Creating…";
   try { $("albumout").textContent = (await run("create-albums", Object.assign(albumArgs(), { yes: true }))).text; remember("albumdir"); }
   catch (e) { $("albumout").textContent = "Error: " + e.message; }
+}));
+
+// ---------- fix photos: convert formats (preview first, then confirm) ----------
+const convertState = { plannedKey: null, hasNew: false };
+function convertArgs() {
+  const from = [...document.querySelectorAll(".cvfrom")].filter((b) => b.checked).map((b) => b.value);
+  const args = { from: from.join(","), to: $("cvto").value, quality: parseInt($("cvquality").value, 10) || 92 };
+  if ($("fixfolder").value.trim()) args.folder = $("fixfolder").value.trim();
+  if ($("fixdir").value.trim()) args.output_dir = $("fixdir").value.trim();
+  return args;
+}
+const convertKey = () => JSON.stringify(convertArgs());
+function syncFixButtons() {
+  const ready = convertState.hasNew && convertState.plannedKey === convertKey();
+  $("cvgo").disabled = !ready;
+  $("cvhint").textContent = ready
+    ? "This preview matches your settings. 'Convert now' will write the new files (your originals stay as they are)."
+    : "Click Preview to see which files would be made. Nothing is written yet.";
+}
+["fixfolder", "fixdir", "cvto", "cvquality"].forEach((id) => $(id).addEventListener("input", syncFixButtons));
+document.querySelectorAll(".cvfrom").forEach((b) => b.addEventListener("change", syncFixButtons));
+
+$("cvplan").addEventListener("click", () => busy(async () => {
+  if (!convertArgs().from) { $("cvout").textContent = "Tick at least one format to convert."; return; }
+  $("cvout").textContent = "Planning…";
+  try {
+    const job = await run("convert", convertArgs());
+    $("cvout").textContent = job.text;
+    convertState.plannedKey = convertKey();
+    convertState.hasNew = job.data.items.some((i) => i.status === "new");
+  } catch (e) { $("cvout").textContent = "Error: " + e.message; convertState.hasNew = false; }
+}));
+
+$("cvgo").addEventListener("click", () => busy(async () => {
+  if (convertState.plannedKey !== convertKey()) { syncFixButtons(); return; }
+  if (!window.confirm("Write the converted files now? Your original photos will not be touched.")) return;
+  $("cvout").textContent = "Converting…";
+  const bar = $("cvout");
+  try {
+    const job = await run("convert", Object.assign(convertArgs(), { yes: true }),
+                          (j) => { if (j.message) bar.textContent = j.message; });
+    $("cvout").textContent = job.text;
+    remember("fixfolder"); remember("fixdir");
+    convertState.hasNew = false;
+  } catch (e) { $("cvout").textContent = "Error: " + e.message; }
 }));
 
 // ---------- report ----------

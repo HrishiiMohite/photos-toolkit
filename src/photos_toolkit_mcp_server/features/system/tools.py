@@ -100,11 +100,19 @@ def build_report(ctx: AppContext) -> SetupReport:
         detail=f"{format_bytes(free)} free where the data folder lives",
     ))
 
+    clip_status = "optional"
     if importlib.util.find_spec("onnxruntime") is None:
-        clip_detail = "Not installed. Only needed for method='clip' (not built yet). Everything else works without it."
+        clip_detail = ("Not installed. Only needed for method='clip'. Install it with: uv sync --extra clip. "
+                       "Everything else works without it.")
+    elif not s.clip_model_path.is_file():
+        clip_detail = (f"onnxruntime is installed, but there is no model file at {s.clip_model_path}. "
+                       "Download one (see docs/CLIP.md) or set PHOTOS_TOOLKIT_CLIP_MODEL.")
     else:
-        clip_detail = "onnxruntime is installed, but CLIP matching is not built yet and no model file is needed."
-    checks.append(SetupCheck(name="CLIP (optional)", status="optional", detail=clip_detail))
+        clip_status = "ok"
+        clip_detail = (f"onnxruntime is installed and the model file {s.clip_model_path.name} "
+                       f"({format_bytes(s.clip_model_path.stat().st_size)}) is in place. "
+                       "Run clip-check to test it.")
+    checks.append(SetupCheck(name="CLIP (optional)", status=clip_status, detail=clip_detail))
 
     broken = [c for c in checks if c.status in ("missing", "problem")]
     needs_bootstrap = folders_missing or db_needs_work

@@ -11,7 +11,7 @@ from pydantic import Field
 
 from ...core.context import AppContext
 from . import service
-from .models import FindGroupsResult, ListGroupsResult, PreviewResult, SavingsEstimate
+from .models import ClipModelInfo, FindGroupsResult, ListGroupsResult, PreviewResult, SavingsEstimate
 from .service import MatchError
 
 
@@ -109,3 +109,20 @@ def register_tools(mcp: MCPServer, ctx: AppContext) -> None:
             return service.estimate_savings(ctx)
         except MatchError as exc:
             raise ToolError(str(exc)) from exc
+
+    @mcp.tool(
+        name="match_check_clip_model",
+        description=(
+            "Check whether CLIP matching (method='clip') can be used: is the optional onnxruntime package "
+            "installed, is there a CLIP image-encoder model file (set with PHOTOS_TOOLKIT_CLIP_MODEL, or named "
+            "clip-image.onnx in the toolkit's models folder), and does it work on a test picture? Returns "
+            "ready (true/false), the model's details (picture size, numbers per photo) and, when not ready, a "
+            "plain-language problem that says what to do. The toolkit never downloads the model itself: you "
+            "download it once (see docs/CLIP.md). Changes nothing."
+        ),
+        annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=False),
+    )
+    async def match_check_clip_model() -> ClipModelInfo:
+        """Test the CLIP model setup."""
+        return await asyncio.to_thread(service.check_clip, ctx)
+

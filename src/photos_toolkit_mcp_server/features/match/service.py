@@ -6,13 +6,14 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+from ...core import clip
 from ...core.context import AppContext
 from ...core.imaging import ImageReadError, data_uri, ensure_thumbnail
 from ...core.logging import safe_text
 from ...core.platform import format_bytes
 from . import engine, store
 from .models import (
-    FindGroupsResult, ListGroupsResult, MatchGroup, PreviewMember, PreviewResult,
+    ClipModelInfo, FindGroupsResult, ListGroupsResult, MatchGroup, PreviewMember, PreviewResult,
     SavingsEstimate, SavingsPart,
 )
 
@@ -127,6 +128,27 @@ def _find_groups(
     )
     ctx.logger.info("Match run %d: %s", run_id, message)
     return result
+
+
+def check_clip(ctx: AppContext) -> ClipModelInfo:
+    """Look for the CLIP model, load it and test it on a blank picture. Never raises: problems go in `problem`."""
+    settings = ctx.settings
+    path = settings.clip_model_path
+    info = ClipModelInfo(
+        ready=False, runtime_installed=clip.runtime_version() is not None, runtime_version=clip.runtime_version(),
+        model_path=str(path),
+        model_source="PHOTOS_TOOLKIT_CLIP_MODEL" if settings.clip_model else "models folder (default name)",
+        model_found=path.is_file(), model_size_bytes=clip.describe_size(path) if path.is_file() else None,
+    )
+    try:
+        model = clip.load_model(path)
+    except clip.ClipError as exc:
+        info.problem = str(exc)
+        return info
+    info.ready, info.input_name, info.output_name = True, model.input_name, model.output_name
+    info.picture_size, info.embedding_size, info.model_key = model.size, model.dim, model.key
+    info.notes = [*model.notes, "The model works. Nothing was downloaded or changed."]
+    return info
 
 
 def list_groups(

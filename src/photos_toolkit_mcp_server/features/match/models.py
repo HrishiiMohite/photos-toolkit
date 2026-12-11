@@ -118,3 +118,22 @@ class SavingsEstimate(BaseModel):
     similar: SavingsPart
     album_copy_groups_excluded: int = 0
     notes: list[str] = Field(default_factory=list)
+
+
+class ClipModelInfo(BaseModel):
+    """What match_check_clip_model returns."""
+
+    ready: bool = Field(description="True when CLIP matching can be used: runtime installed and the model works")
+    runtime_installed: bool
+    runtime_version: str | None = None
+    model_path: str = Field(description="Where the toolkit looks for (or found) the model file")
+    model_source: str = Field(description="'PHOTOS_TOOLKIT_CLIP_MODEL' or 'models folder (default name)'")
+    model_found: bool = False
+    model_size_bytes: int | None = None
+    input_name: str | None = None
+    picture_size: int | None = Field(None, description="Pixels per side the model expects (usually 224)")
+    output_name: str | None = None
+    embedding_size: int | None = Field(None, description="Numbers per photo (512 for ViT-B/32)")
+    model_key: str | None = Field(None, description="Identifies this exact file; stored embeddings are tied to it")
+    problem: str | None = Field(None, description="Plain-language reason when ready is false")
+    notes: list[str] = Field(default_factory=list)

@@ -10,6 +10,7 @@ from .commands import BY_NAME, GLOBAL_KEYS, CommandError, build_parser, execute
 from .formatting import format_result, to_json
 from .review import open_in_viewer, run_review
 
+
 class ProgressPrinter:
     """Shows scan progress on stderr: one updating line in a terminal, a line per 10% otherwise."""
 
@@ -49,7 +50,7 @@ def ask_yes_no(question: str) -> bool:
 
 
 def ask_output_dir(kind: str) -> str | None:
-    label = {"albums": "album folders", "crops": "cropped copies"}.get(kind, "reports")
+    label = {"albums": "album folders", "crops": "cropped copies", "converted": "converted copies"}.get(kind, "reports")
     answer = ask(f"Folder for the {label} (full path, Enter = the toolkit's own folder): ").strip("\"'")
     return answer or None
 
@@ -105,6 +106,7 @@ async def _run(ns: Any) -> int:
               "Try: photos-toolkit-client --verbose setup", file=sys.stderr)
         return 1
 
+
 def _make_output_safe() -> None:
     """A Windows console (or a pipe) may not be able to show every character, such as a letter with an
     accent in a file name. Show a ? instead of crashing."""
@@ -118,7 +120,6 @@ def _make_output_safe() -> None:
 def main(argv: list[str] | None = None) -> int:
     _make_output_safe()
     parser = build_parser()
-    # ... the rest of main stays exactly as it was
     try:
         ns = parser.parse_args(argv)
     except CommandError as exc:

@@ -11,17 +11,11 @@ from PIL import Image, ImageDraw
 from photos_toolkit_mcp_server.core.config import get_settings
 from photos_toolkit_mcp_server.core.imaging import register_heif
 
-import logging
-import os
-
-from photos_toolkit_mcp_server.core.context import AppContext
-from photos_toolkit_mcp_server.core.db import Database
 
 @pytest.fixture(autouse=True)
 def isolated_data_dir(tmp_path, monkeypatch):
-    """Every test gets its own empty app-data folder, never the real one."""
     monkeypatch.setenv("PHOTOS_TOOLKIT_DATA_DIR", str(tmp_path / "app-data"))
-    for name in ("CACHE_DIR", "LOG_DIR", "REPORTS_DIR", "ALBUMS_DIR", "CROPS_DIR"):
+    for name in ("CACHE_DIR", "LOG_DIR", "REPORTS_DIR", "ALBUMS_DIR", "CROPS_DIR", "CONVERTED_DIR", "CLIP_MODEL"):
         monkeypatch.delenv(f"PHOTOS_TOOLKIT_{name}", raising=False)
     get_settings.cache_clear()
     yield
@@ -29,7 +23,6 @@ def isolated_data_dir(tmp_path, monkeypatch):
 
 
 def make_base_image(seed: int, size: tuple[int, int] = (640, 480)) -> Image.Image:
-    """A smooth, colourful picture with a few shapes. The same seed always gives the same picture."""
     rng = random.Random(seed)
     grid = Image.new("RGB", (8, 6))
     grid.putdata([
@@ -47,7 +40,6 @@ def make_base_image(seed: int, size: tuple[int, int] = (640, 480)) -> Image.Imag
 
 @pytest.fixture(scope="session")
 def sample_images(tmp_path_factory) -> dict[str, Path]:
-    """Photos for tests: an original plus copies edited in different ways, and an unrelated one."""
     folder = tmp_path_factory.mktemp("sample-photos")
     base = make_base_image(seed=1)
     images: dict[str, Path] = {}
@@ -62,20 +54,18 @@ def sample_images(tmp_path_factory) -> dict[str, Path]:
     images["exact_copy"] = folder / "exact_copy.jpg"
     save("resized.jpg", base.resize((320, 240), Image.Resampling.LANCZOS), quality=90)
     save("recompressed.jpg", base, quality=40)
-    save("cropped.jpg", base.crop((13, 10, 627, 470)), quality=92)  # about 2% off every edge
+    save("cropped.jpg", base.crop((13, 10, 627, 470)), quality=92)
 
-    # Pixels turned on their side, with an EXIF note saying "display this rotated back".
     exif = Image.Exif()
     exif[0x0112] = 6
     save("rotated_exif.jpg", base.rotate(90, expand=True), quality=95, exif=exif)
-    # Pixels really turned 90 degrees, no note. Plain hashes cannot match these (see the test).
     save("rotated_pixels.jpg", base.rotate(90, expand=True), quality=95)
 
     save("unrelated.jpg", make_base_image(seed=2), quality=95)
     save("as_png.png", base)
     save("as_webp.webp", base, quality=90)
 
-    try:  # HEIC needs the pillow-heif encoder; skip quietly if this machine lacks it
+    try:
         register_heif()
         save("as_heic.heic", base, format="HEIF", quality=90)
     except Exception:
@@ -83,9 +73,13 @@ def sample_images(tmp_path_factory) -> dict[str, Path]:
     return images
 
 
-
-
 # ---- shared by test_albums.py, test_reports.py and test_plain_folder.py ----
+import logging
+import os
+
+from photos_toolkit_mcp_server.core.context import AppContext
+from photos_toolkit_mcp_server.core.db import Database
+
 
 @pytest.fixture
 def ctx():

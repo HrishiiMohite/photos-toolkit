@@ -45,13 +45,20 @@ class Command:
     tool: str | None               # None for commands the client answers itself
     help: str
     params: tuple[Param, ...] = ()
-    asks_output_dir: str | None = None   # "albums", "reports" or "crops": ask where to write, when run by a person
+    asks_output_dir: str | None = None   # "albums", "reports", "crops" or "converted": ask where to write, when run by a person
     adjust: Callable[[dict[str, Any]], dict[str, Any]] | None = field(default=None, compare=False)
 
 
 def _albums_confirm(args: dict[str, Any]) -> dict[str, Any]:
     confirmed = bool(args.get("confirm"))
     return {**args, "confirm": confirmed, "dry_run": not confirmed}
+
+
+def _convert_args(args: dict[str, Any]) -> dict[str, Any]:
+    out = _albums_confirm(args)
+    if isinstance(out.get("from_formats"), str):
+        out["from_formats"] = [p.strip() for p in out["from_formats"].split(",") if p.strip()]
+    return out
 
 
 def _status(value: str) -> Callable[[dict[str, Any]], dict[str, Any]]:
@@ -81,6 +88,7 @@ COMMANDS: tuple[Command, ...] = (
         Param("max-groups", "max_groups", "int", help="How many groups to show (default 25)"),
         Param("rotations", "rotations", "flag", help="Also find copies that were turned 90, 180 or 270 degrees (slower)"),
     )),
+    Command("clip-check", "match_check_clip_model", "Check that the CLIP model for AI-based matching is set up and works."),
     Command("groups", "match_list_groups", "Page through the groups of the latest search.", (
         Param("offset", "offset", "int"),
         Param("limit", "limit", "int"),
@@ -144,6 +152,14 @@ COMMANDS: tuple[Command, ...] = (
         Param("ids", "proposal_ids", "ints", help="Only these approved proposals (default: all approved)"),
         Param("yes", "confirm", "flag", help="Write the files (without it only the plan is shown)"),
     ), asks_output_dir="crops", adjust=_albums_confirm),
+    Command("convert", "edit_convert_photos", "Convert photos (default: HEIC) to JPEG, PNG or WEBP as NEW files (plan unless --yes).", (
+        Param("folder", "folder", help="Only photos inside this scanned folder"),
+        Param("from", "from_formats", help="Formats to convert, comma separated: heic,jpeg,png,webp (default heic)"),
+        Param("to", "target_format", choices=("jpeg", "png", "webp"), help="Format to make (default jpeg)"),
+        Param("quality", "quality", "int", help="70-100 for JPEG and WEBP (default 92)"),
+        OUTPUT_DIR,
+        Param("yes", "confirm", "flag", help="Write the files (without it only the plan is shown)"),
+    ), asks_output_dir="converted", adjust=_convert_args),
     Command("approve", "edit_update_proposal", "Approve crop proposals by id (or --all-sure). Crops nothing.", (
         Param("ids", "proposal_ids", "ints", positional=True, help="Proposal ids: the number after 'id' in the lists"),
         Param("all-sure", "all_sure", "flag", help="Approve every proposal with clear edges that is still waiting"),

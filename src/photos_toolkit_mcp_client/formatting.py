@@ -113,6 +113,19 @@ def _groups(d: dict) -> list[str]:
     return lines
 
 
+def _clip_check(d: dict) -> list[str]:
+    runtime = f"onnxruntime {d['runtime_version']}" if d["runtime_installed"] else "onnxruntime NOT installed"
+    lines = [("CLIP is ready." if d["ready"] else "CLIP is not ready yet."), f"  runtime: {runtime}",
+             f"  model file: {d['model_path']}  (from {d['model_source']}; "
+             f"{'found, ' + human_bytes(d['model_size_bytes']) if d['model_found'] else 'not found'})"]
+    if d["ready"]:
+        lines += [f"  picture size: {d['picture_size']}x{d['picture_size']}, {d['embedding_size']} numbers per photo",
+                  f"  model id: {d['model_key']}  (input '{d['input_name']}', output '{d['output_name']}')"]
+    if d.get("problem"):
+        lines += ["", "Problem: " + d["problem"]]
+    return lines
+
+
 def _preview(d: dict) -> list[str]:
     lines = [f"Group {d['group_id']}: {d['member_count']} photos, score {d['score']:.2f}"]
     for m in d["members"]:
@@ -236,6 +249,23 @@ def _crop(d: dict) -> list[str]:
     return lines
 
 
+def _convert(d: dict) -> list[str]:
+    target = d["target_format"].upper()
+    header = (f"PLAN (nothing written yet): {d['planned']} photo(s) considered, making {target}, folder {d['output_dir']}"
+              if d["dry_run"] else
+              f"Wrote {d['written']} {target} file(s) in {d['output_dir']}. Skipped {d['skipped']}, failed {d['failed']}.")
+    lines = [header, ""]
+    for i in d["items"]:
+        if i["status"] in ("new", "written"):
+            lines.append(f"  {i['status']:<8} {i['name']}  ->  {i['target_path']}")
+        else:
+            lines.append(f"  {i['status']:<8} {i['name']}  ({i['reason']})")
+    lines += [""] + list(d["notes"])
+    if d["dry_run"] and any(i["status"] == "new" for i in d["items"]):
+        lines.append("Run the same command with --yes to write these files.")
+    return lines
+
+
 def _tools(d: dict) -> list[str]:
     width = max((len(t["name"]) for t in d["tools"]), default=10)
     lines = []
@@ -254,11 +284,11 @@ def _resources(d: dict) -> list[str]:
 
 
 FORMATTERS = {
-    "setup": _setup, "bootstrap": _bootstrap, "scan": _scan, "status": _status, "rehash": _rehash, "find": _find,
+    "setup": _setup, "bootstrap": _bootstrap, "scan": _scan, "status": _status, "rehash": _rehash, "clip-check": _clip_check, "find": _find,
     "groups": _groups, "preview": _preview, "savings": _savings, "suggest-albums": _suggest,
     "create-albums": _create, "report": _report, "find-screenshots": _find_screenshots,
     "proposals": _proposals, "crop-preview": _crop_preview, "update-proposal": _update_proposal, "approve": _update_proposal, "reject": _update_proposal,
-    "undo": _update_proposal, "crop": _crop,
+    "undo": _update_proposal, "crop": _crop, "convert": _convert,
     "tools": _tools, "prompts": _prompts, "resources": _resources,
 }
 

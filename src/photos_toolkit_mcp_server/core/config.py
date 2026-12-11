@@ -1,7 +1,4 @@
-"""Settings: where data lives and how the server behaves.
-
-Every value can be overridden with a PHOTOS_TOOLKIT_* environment variable.
-"""
+"""Settings: where data lives and how the server behaves."""
 from __future__ import annotations
 
 import os
@@ -40,14 +37,14 @@ def _env_int(name: str, default: int, minimum: int) -> int:
 
 @dataclass(frozen=True)
 class Settings:
-    """All folders and tunables, resolved once."""
-
     data_dir: Path
     cache_dir: Path
     log_dir: Path
     reports_dir: Path
     albums_dir: Path
     crops_dir: Path
+    converted_dir: Path
+    clip_model: Path | None = None      # PHOTOS_TOOLKIT_CLIP_MODEL: the CLIP image encoder (.onnx) you downloaded
     thumb_size: int = 256
     batch_size: int = 200
     log_level: str = "INFO"
@@ -64,9 +61,13 @@ class Settings:
     def models_dir(self) -> Path:
         return self.cache_dir / "models"
 
+    @property
+    def clip_model_path(self) -> Path:
+        """The CLIP model file: the one you named, or clip-image.onnx in the models folder."""
+        return self.clip_model or self.models_dir / "clip-image.onnx"
+
     @classmethod
     def from_env(cls) -> "Settings":
-        """Build settings from environment variables, falling back to OS-standard folders."""
         base = _env_path("DATA_DIR")
         if base is not None:
             data_dir = base
@@ -76,7 +77,6 @@ class Settings:
             data_dir = Path(user_data_dir(APP_NAME, appauthor=False))
             default_cache = Path(user_cache_dir(APP_NAME, appauthor=False))
             default_log = Path(user_log_dir(APP_NAME, appauthor=False))
-
         return cls(
             data_dir=data_dir,
             cache_dir=_env_path("CACHE_DIR") or default_cache,
@@ -84,25 +84,18 @@ class Settings:
             reports_dir=_env_path("REPORTS_DIR") or data_dir / "reports",
             albums_dir=_env_path("ALBUMS_DIR") or data_dir / "albums",
             crops_dir=_env_path("CROPS_DIR") or data_dir / "crops",
+            converted_dir=_env_path("CONVERTED_DIR") or data_dir / "converted",
+            clip_model=_env_path("CLIP_MODEL"),
             thumb_size=_env_int("THUMB_SIZE", 256, minimum=32),
             batch_size=_env_int("BATCH_SIZE", 200, minimum=1),
             log_level=(_env("LOG_LEVEL") or "INFO").upper(),
         )
 
     def ensure_dirs(self) -> None:
-        """Create the folders we own. (albums_dir is created only when albums are really written.)"""
-        for folder in (
-            self.data_dir,
-            self.cache_dir,
-            self.log_dir,
-            self.reports_dir,
-            self.thumbs_dir,
-            self.models_dir,
-        ):
+        for folder in (self.data_dir, self.cache_dir, self.log_dir, self.reports_dir, self.thumbs_dir, self.models_dir):
             folder.mkdir(parents=True, exist_ok=True)
 
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
-    """Settings are read once and cached. Tests call get_settings.cache_clear()."""
     return Settings.from_env()
