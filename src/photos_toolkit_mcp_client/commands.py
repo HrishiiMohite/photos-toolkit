@@ -45,7 +45,7 @@ class Command:
     tool: str | None               # None for commands the client answers itself
     help: str
     params: tuple[Param, ...] = ()
-    asks_output_dir: str | None = None   # "albums", "reports", "crops" or "converted": ask where to write, when run by a person
+    asks_output_dir: str | None = None   # "albums", "reports", "crops", "converted" or "compressed": ask where to write, when run by a person
     adjust: Callable[[dict[str, Any]], dict[str, Any]] | None = field(default=None, compare=False)
 
 
@@ -186,6 +186,23 @@ COMMANDS: tuple[Command, ...] = (
         OUTPUT_DIR,
         Param("yes", "confirm", "flag", help="Write the files (without it only the plan is shown)"),
     ), asks_output_dir="converted", adjust=_rotate_args),
+    Command("media", "compress_list_media", "List the photos and videos in a folder with their sizes.", (
+        Param("path", "path", positional=True, required=True, help="Full path of a folder (or one file)"),
+        Param("no-recursive", "recursive", "noflag", help="Do not look inside sub-folders"),
+        Param("offset", "offset", "int"),
+        Param("limit", "limit", "int", help="How many files to show, 1-200 (default 50)"),
+    )),
+    Command("compress", "compress_media", "Make photos smaller as NEW files (plan and estimate unless --yes).", (
+        Param("paths", "paths", "strs", positional=True, required=True, help="Folders and/or photo files (full paths)"),
+        Param("preset", "preset", choices=("gentle", "balanced", "strong"), help="gentle (quality 90), balanced (85, default), strong (75)"),
+        Param("quality", "photo_quality", "int", help="Photo quality 60-95 (overrides the preset)"),
+        Param("max-side", "max_side", "int", help="Also shrink pictures larger than this many pixels (at least 800)"),
+        Param("min-saving", "min_saving_percent", "int", help="Skip files that would shrink by less than this percent (default 10)"),
+        Param("include-heic", "include_heic", "flag", help="Also compress HEIC photos (skipped by default)"),
+        Param("no-recursive", "recursive", "noflag", help="Do not look inside sub-folders"),
+        OUTPUT_DIR,
+        Param("yes", "confirm", "flag", help="Write the files (without it only the plan is shown)"),
+    ), asks_output_dir="compressed", adjust=_albums_confirm),
     Command("approve", "edit_update_proposal", "Approve crop proposals by id (or --all-sure). Crops nothing.", (
         Param("ids", "proposal_ids", "ints", positional=True, help="Proposal ids: the number after 'id' in the lists"),
         Param("all-sure", "all_sure", "flag", help="Approve every proposal with clear edges that is still waiting"),
@@ -249,7 +266,7 @@ def build_parser(allow_help: bool = True) -> argparse.ArgumentParser:
         for prm in cmd.params:
             kw: dict[str, Any] = {"help": prm.help or None}
             if prm.positional:
-                if prm.type in ("pairs", "ints"):
+                if prm.type in ("pairs", "ints", "strs"):
                     kw.update(nargs="+" if prm.required else "*")      # "+" makes argparse insist on at least one
                 else:
                     kw.update(nargs=None if prm.required else "?")
@@ -262,6 +279,8 @@ def build_parser(allow_help: bool = True) -> argparse.ArgumentParser:
                 p.add_argument(f"--{prm.name}", dest=prm.dest, action="store_true", help=prm.help)
             elif prm.type == "ints":
                 p.add_argument(f"--{prm.name}", dest=prm.dest, type=int, nargs="+", help=prm.help)
+            elif prm.type == "strs":
+                p.add_argument(f"--{prm.name}", dest=prm.dest, nargs="+", help=prm.help)
             else:
                 if prm.type in ("int", "float"):
                     kw["type"] = int if prm.type == "int" else float

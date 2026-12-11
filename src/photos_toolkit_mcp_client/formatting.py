@@ -260,7 +260,6 @@ def _convert(d: dict) -> list[str]:
             lines.append(f"  {i['status']:<8} {i['name']}  ->  {i['target_path']}")
         else:
             lines.append(f"  {i['status']:<8} {i['name']}  ({i['reason']})")
-    lines += [""] + list(d["notes"])
     if d["dry_run"] and any(i["status"] == "new" for i in d["items"]):
         lines.append("Run the same command with --yes to write these files.")
     return lines
@@ -271,7 +270,7 @@ def _photos(d: dict) -> list[str]:
     for p in d["photos"]:
         size = f"{p['width']}x{p['height']}" if p.get("width") else "?"
         lines.append(f"  id {p['id']:<6} {p['name']}  ({size}, {p.get('format') or '?'})")
-    return lines + [""] + list(d["notes"])
+    return lines
 
 
 def _rotate(d: dict) -> list[str]:
@@ -287,7 +286,48 @@ def _rotate(d: dict) -> list[str]:
                          + (f"  ({i['reason']})" if i.get("reason") else ""))
         else:
             lines.append(f"  {i['status']:<8} id {i['photo_id']:<6} {i['name']}  ({i['reason']})")
-    lines += [""] + list(d["notes"])
+    if d["dry_run"] and any(i["status"] == "new" for i in d["items"]):
+        lines.append("Run the same command with --yes to write these files.")
+    return lines
+
+
+def _bytes(n: int | float) -> str:
+    value = float(n)
+    for unit in ("B", "KB", "MB", "GB"):
+        if abs(value) < 1024:
+            return f"{value:.0f} {unit}" if unit == "B" else f"{value:.1f} {unit}"
+        value /= 1024
+    return f"{value:.1f} TB"
+
+
+def _media(d: dict) -> list[str]:
+    lines = [f"{d['photo_count']} photo(s) ({_bytes(d['photo_bytes'])}), {d['video_count']} video(s) ({_bytes(d['video_bytes'])})"
+             + (f", {d['other_files_ignored']} other file(s) ignored" if d["other_files_ignored"] else ""), ""]
+    for f in d["files"]:
+        lines.append(f"  {f['kind']:<6} {_bytes(f['size_bytes']):>9}  {f['relative_path']}")
+    return lines
+
+
+def _compress(d: dict) -> list[str]:
+    if d["dry_run"]:
+        header = (f"PLAN (nothing written yet): {d['planned']} file(s), preset {d['preset']} (photo quality {d['photo_quality']}). "
+                  f"About {_bytes(d['source_bytes'])} -> {_bytes(d['result_bytes'])}, saving {_bytes(d['saved_bytes'])} ({d['saved_percent']:g}%).")
+    else:
+        header = (f"Wrote {d['written']} file(s) to {d['output_dir']}. Skipped {d['skipped']}, failed {d['failed']}. "
+                  f"{_bytes(d['source_bytes'])} -> {_bytes(d['result_bytes'])}, saved {_bytes(d['saved_bytes'])} ({d['saved_percent']:g}%).")
+    lines = [header, f"Folder for the new files: {d['output_dir']}", ""]
+    for e in d["estimates"]:
+        lines.append(f"  {e['format']}: {e['files']} file(s), about {e['average_saving_percent']:g}% smaller (from {e['sampled']} sample(s))")
+    if d["estimates"]:
+        lines.append("")
+    for i in d["items"]:
+        if i["status"] in ("new", "written"):
+            size = _bytes(i["output_bytes"] if i["output_bytes"] is not None else (i["estimated_bytes"] or i["source_bytes"]))
+            tag = f"  [{i['similarity_label']}]" if i.get("similarity_label") and i["similarity_label"] != "identical" else ""
+            lines.append(f"  {i['status']:<8} {i['name']}: {_bytes(i['source_bytes'])} -> {size}{tag}"
+                         + (f"  ({i['reason']})" if i.get("reason") else ""))
+        else:
+            lines.append(f"  {i['status']:<8} {i['name']}  ({i['reason']})")
     if d["dry_run"] and any(i["status"] == "new" for i in d["items"]):
         lines.append("Run the same command with --yes to write these files.")
     return lines
@@ -315,7 +355,7 @@ FORMATTERS = {
     "groups": _groups, "preview": _preview, "savings": _savings, "suggest-albums": _suggest,
     "create-albums": _create, "report": _report, "find-screenshots": _find_screenshots,
     "proposals": _proposals, "crop-preview": _crop_preview, "update-proposal": _update_proposal, "approve": _update_proposal, "reject": _update_proposal,
-    "undo": _update_proposal, "crop": _crop, "convert": _convert, "photos": _photos, "rotate": _rotate,
+    "undo": _update_proposal, "crop": _crop, "convert": _convert, "media": _media, "compress": _compress, "photos": _photos, "rotate": _rotate,
     "tools": _tools, "prompts": _prompts, "resources": _resources,
 }
 

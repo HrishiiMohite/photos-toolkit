@@ -19,6 +19,7 @@ FEATURES: list[str] = [
     "albums",
     "reports",
     "edit",
+    "compress",
 ]
 
 

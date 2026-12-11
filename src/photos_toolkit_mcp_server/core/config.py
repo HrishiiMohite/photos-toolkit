@@ -44,6 +44,7 @@ class Settings:
     albums_dir: Path
     crops_dir: Path
     converted_dir: Path
+    compressed_dir: Path
     clip_model: Path | None = None      # PHOTOS_TOOLKIT_CLIP_MODEL: the CLIP image encoder (.onnx) you downloaded
     thumb_size: int = 256
     batch_size: int = 200
@@ -85,6 +86,7 @@ class Settings:
             albums_dir=_env_path("ALBUMS_DIR") or data_dir / "albums",
             crops_dir=_env_path("CROPS_DIR") or data_dir / "crops",
             converted_dir=_env_path("CONVERTED_DIR") or data_dir / "converted",
+            compressed_dir=_env_path("COMPRESSED_DIR") or data_dir / "compressed",
             clip_model=_env_path("CLIP_MODEL"),
             thumb_size=_env_int("THUMB_SIZE", 256, minimum=32),
             batch_size=_env_int("BATCH_SIZE", 200, minimum=1),
