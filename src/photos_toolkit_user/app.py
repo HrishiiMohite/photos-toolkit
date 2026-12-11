@@ -252,6 +252,10 @@ def create_app(port: int = DEFAULT_PORT, extra_allowed_hosts: set[str] | None = 
         return await quick("crop-preview", {"proposal_id": proposal_id, "candidate": candidate, "box": numbers,
                                             "max_side": min(max(max_side, 128), 1200), "no_outline": not outline})
 
+    @app.get("/api/photos")
+    async def photos(folder: str = "", offset: int = 0, limit: int = 24):
+        return await quick("photos", {"folder": folder or None, "offset": max(offset, 0), "limit": min(max(limit, 1), 60)})
+
     @app.post("/api/crops/update")
     async def crops_update(body: CropUpdate):
         return await quick("update-proposal", {"ids": body.proposal_ids, "all_sure": body.all_sure,

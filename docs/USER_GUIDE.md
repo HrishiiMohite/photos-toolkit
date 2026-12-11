@@ -94,6 +94,16 @@ turn white when made into JPEG. In the terminal: `photos-toolkit-client convert 
 (add `--yes` to write). New files go to the folder you choose, or the toolkit's `converted` folder
 (`PHOTOS_TOOLKIT_CONVERTED_DIR`).
 
+## Turning photos
+
+On the **Fix photos** step, click **Show photos** (optionally after choosing a folder). Each photo has two
+arrows; the picture turns on screen so you see the result first. You can also tick the box that fixes every
+photo saved sideways (photos that carry a "turn me" note, which some programs ignore). Click **Preview**, then
+**Turn now**. The turned photos are new files; your originals are never changed. JPEG files are saved again at
+quality 95 (a very small loss, usually invisible), HEIC photos are saved as JPEG, and the date and camera details are kept.
+In the terminal: `photos-toolkit-client photos` lists photo ids, then
+`photos-toolkit-client rotate --turns 12:90,15:270` (add `--yes` to write) or `rotate --straighten`.
+
 ## 6. When something goes wrong
 
 | What you see | What to do |

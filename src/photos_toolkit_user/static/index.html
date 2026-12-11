@@ -76,6 +76,16 @@
   .sheet > h2 { margin-bottom: 4px; }
   .sheet + .sheet { margin-top: 0; }
   .row { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: flex-end; margin-top: 14px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin-top: 14px; }
+  .tile { background: var(--table); border-radius: 8px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+  .tile .pic { height: 130px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  .tile .pic img { max-width: 100%; max-height: 100%; transition: transform .2s ease; }
+  .tile .name { font-size: .78rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tile .acts { display: flex; gap: 6px; align-items: center; }
+  .tile .acts button { padding: 2px 10px; min-height: 32px; }
+  .tile .turnbadge { margin-left: auto; background: none; padding: 0; font-size: .76rem; color: var(--loupe); font-weight: 600; }
+  .tile.turned { outline: 2px solid var(--loupe); }
+  @media (prefers-reduced-motion: reduce) { .tile .pic img { transition: none; } }
   fieldset.row { border: 0; padding: 0; min-width: 0; align-items: center; }
   fieldset.row legend { padding: 0; margin-bottom: -6px; font-size: .88rem; float: left; width: 100%; color: var(--muted, inherit); }
   .field { display: flex; flex-direction: column; gap: 5px; min-width: 150px; }
@@ -226,7 +236,7 @@
       <button class="frame" type="button" data-panel="scan" aria-current="page">Read photos<small>Choose a folder</small></button>
       <button class="frame" type="button" data-panel="find">Find duplicates<small>Exact copies and look-alikes</small></button>
       <button class="frame" type="button" data-panel="crop">Crop screenshots<small>Keep just the picture</small></button>
-      <button class="frame" type="button" data-panel="fix">Fix photos<small>Convert formats</small></button>
+      <button class="frame" type="button" data-panel="fix">Fix photos<small>Convert and turn</small></button>
       <button class="frame" type="button" data-panel="out">Albums and reports<small>Sort and export</small></button>
       <button class="frame" type="button" data-panel="adv">Command box<small>Type any command</small></button>
     </nav>
@@ -395,6 +405,38 @@
         <div class="msg info" id="cvhint">Click Preview to see which files would be made. Nothing is written yet.</div>
         <pre class="out" id="cvout" aria-live="polite"></pre>
       </div>
+      <div class="sheet">
+        <h2>Turn photos</h2>
+        <p class="sub">Show the photos, then use the arrows on each one. The picture turns on screen so you can see the result before anything is made.</p>
+        <div class="row">
+          <div class="field grow"><label for="turnfolder">Folder to show (optional)</label>
+            <div class="pathbox">
+              <input class="path" id="turnfolder" type="text" autocomplete="off" spellcheck="false" placeholder="Leave empty to show all photos you have read">
+              <button type="button" class="secondary browse" data-for="turnfolder" data-title="Choose the folder with the photos to turn">Browse…</button>
+            </div>
+            <div class="recents" data-for="turnfolder" hidden></div></div>
+          <button id="turnshow" class="secondary">Show photos</button>
+        </div>
+        <div class="tiles" id="turngrid" aria-live="polite"></div>
+        <div class="row"><button id="turnmore" class="secondary" style="display:none">Show more photos</button><span class="small" id="turncount"></span></div>
+        <div class="row">
+          <label class="check"><input id="turnstraight" type="checkbox"> Also fix every photo in that folder that is saved sideways (it carries a "turn me" note)</label>
+        </div>
+        <div class="row">
+          <div class="field grow"><label for="turndir">Folder for the new files (optional)</label>
+            <div class="pathbox">
+              <input class="path" id="turndir" type="text" autocomplete="off" spellcheck="false" placeholder="Leave empty to use the toolkit's own folder">
+              <button type="button" class="secondary browse" data-for="turndir" data-title="Choose where the turned photos go">Browse…</button>
+            </div>
+            <div class="recents" data-for="turndir" hidden></div></div>
+        </div>
+        <div class="row">
+          <button id="turnplan">Preview</button>
+          <button id="turngo" class="secondary" disabled>Turn now</button>
+        </div>
+        <div class="msg info" id="turnhint">Choose photos or tick the box above, then click Preview. Nothing is written yet.</div>
+        <pre class="out" id="turnout" aria-live="polite"></pre>
+      </div>
     </section>
 
     <!-- ================= Albums and reports ================= -->
@@ -538,11 +580,11 @@ function progressBar(barId, msgId) {
 }
 
 const busyButtons = ["scanbtn", "findbtn", "planbtn", "confirmbtn", "repbtn", "cmdrun", "more",
-                     "cropfind", "cropapprove", "cropplan", "cropconfirm", "cropmore", "cvplan", "cvgo"];
+                     "cropfind", "cropapprove", "cropplan", "cropconfirm", "cropmore", "cvplan", "cvgo", "turnshow", "turnmore", "turnplan", "turngo"];
 async function busy(fn) {
   busyButtons.forEach((id) => { $(id).dataset.was = $(id).disabled ? "1" : ""; $(id).disabled = true; });
   try { return await fn(); }
-  finally { busyButtons.forEach((id) => { $(id).disabled = false; }); syncAlbumButtons(); syncCropButtons(); syncFixButtons(); }
+  finally { busyButtons.forEach((id) => { $(id).disabled = false; }); syncAlbumButtons(); syncCropButtons(); syncFixButtons(); syncTurnButtons(); }
 }
 function notice(parent, kind, text) {
   parent.replaceChildren(text ? h("div", { class: "msg " + kind, role: kind === "error" ? "alert" : "status" }, text) : "");
@@ -582,7 +624,7 @@ async function refreshStatus() {
 }
 
 // ---------- folders: remembered ones, and the folder picker ----------
-const PATH_KIND = { folder: "photos", cropfolder: "photos", albumdir: "albums", repdir: "reports", cropdir: "crops", fixfolder: "photos", fixdir: "converted" };
+const PATH_KIND = { folder: "photos", cropfolder: "photos", albumdir: "albums", repdir: "reports", cropdir: "crops", fixfolder: "photos", fixdir: "converted", turnfolder: "photos", turndir: "converted" };
 function recentFolders(kind) { const list = store.get("recent." + kind); return Array.isArray(list) ? list : []; }
 function remember(inputId) {
   const value = $(inputId).value.trim();
@@ -844,6 +886,93 @@ $("cvgo").addEventListener("click", () => busy(async () => {
     remember("fixfolder"); remember("fixdir");
     convertState.hasNew = false;
   } catch (e) { $("cvout").textContent = "Error: " + e.message; }
+}));
+
+// ---------- fix photos: turn photos (see the result on screen, preview, then confirm) ----------
+const turn = { degrees: new Map(), tiles: new Map(), offset: 0, total: 0, plannedKey: null, hasNew: false };
+const TURN_NAMES = { 90: "Turn right", 180: "Upside down", 270: "Turn left" };
+function turnList() {
+  return [...turn.degrees].filter(([, d]) => d % 360).map(([id, d]) => id + ":" + (((d % 360) + 360) % 360)).join(",");
+}
+function turnArgs() {
+  const args = {}, list = turnList();
+  if (list) args.turns = list;
+  if ($("turnstraight").checked) args.straighten = true;
+  if ($("turnfolder").value.trim()) args.folder = $("turnfolder").value.trim();
+  if ($("turndir").value.trim()) args.output_dir = $("turndir").value.trim();
+  return args;
+}
+const turnKey = () => JSON.stringify(turnArgs());
+function syncTurnButtons() {
+  const ready = turn.hasNew && turn.plannedKey === turnKey();
+  $("turngo").disabled = !ready;
+  $("turnhint").textContent = ready
+    ? "This preview matches your choices. 'Turn now' will write the new files (your originals stay as they are)."
+    : "Choose photos or tick the box above, then click Preview. Nothing is written yet.";
+}
+function paintTile(id) {
+  const tile = turn.tiles.get(id), d = (((turn.degrees.get(id) || 0) % 360) + 360) % 360;
+  tile.img.style.transform = d ? "rotate(" + d + "deg)" : "";
+  tile.badge.textContent = d ? TURN_NAMES[d] : "";
+  tile.box.classList.toggle("turned", d !== 0);
+}
+function nudge(id, by) { turn.degrees.set(id, (turn.degrees.get(id) || 0) + by); paintTile(id); syncTurnButtons(); }
+function addTiles(photos) {
+  photos.forEach((p) => {
+    const img = h("img", { alt: p.name, src: p.thumbnail || "", loading: "lazy" });
+    const badge = h("span", { class: "turnbadge" });
+    const left = h("button", { type: "button", class: "secondary", "aria-label": "Turn " + p.name + " left" }, "↺");
+    const right = h("button", { type: "button", class: "secondary", "aria-label": "Turn " + p.name + " right" }, "↻");
+    left.addEventListener("click", () => nudge(p.id, 270));
+    right.addEventListener("click", () => nudge(p.id, 90));
+    const box = h("div", { class: "tile" }, h("div", { class: "pic" }, p.thumbnail ? img : p.thumbnail_error || "No picture"),
+                  h("div", { class: "name", title: p.path }, p.name), h("div", { class: "acts" }, left, right, badge));
+    turn.tiles.set(p.id, { box, img, badge });
+    $("turngrid").append(box);
+    paintTile(p.id);
+  });
+}
+async function loadTurnPhotos(reset) {
+  if (reset) { turn.offset = 0; turn.degrees.clear(); turn.tiles.clear(); $("turngrid").replaceChildren(); }
+  const query = "?offset=" + turn.offset + "&limit=24" + ($("turnfolder").value.trim() ? "&folder=" + encodeURIComponent($("turnfolder").value.trim()) : "");
+  const d = await api("/api/photos" + query);
+  addTiles(d.photos);
+  turn.offset += d.shown; turn.total = d.total;
+  $("turncount").textContent = "Showing " + turn.offset + " of " + d.total;
+  $("turnmore").style.display = turn.offset < d.total ? "" : "none";
+  syncTurnButtons();
+}
+$("turnshow").addEventListener("click", () => busy(async () => {
+  notice($("turnout"), "", ""); $("turnout").textContent = "";
+  try { await loadTurnPhotos(true); remember("turnfolder"); }
+  catch (e) { $("turnout").textContent = "Error: " + e.message; }
+}));
+$("turnmore").addEventListener("click", () => busy(() => loadTurnPhotos(false).catch((e) => { $("turnout").textContent = "Error: " + e.message; })));
+["turnfolder", "turndir"].forEach((id) => $(id).addEventListener("input", syncTurnButtons));
+$("turnstraight").addEventListener("change", syncTurnButtons);
+
+$("turnplan").addEventListener("click", () => busy(async () => {
+  if (!turnList() && !$("turnstraight").checked) { $("turnout").textContent = "Turn at least one photo with its arrows, or tick the sideways-photos box."; return; }
+  $("turnout").textContent = "Planning…";
+  try {
+    const job = await run("rotate", turnArgs());
+    $("turnout").textContent = job.text;
+    turn.plannedKey = turnKey();
+    turn.hasNew = job.data.items.some((i) => i.status === "new");
+  } catch (e) { $("turnout").textContent = "Error: " + e.message; turn.hasNew = false; }
+}));
+
+$("turngo").addEventListener("click", () => busy(async () => {
+  if (turn.plannedKey !== turnKey()) { syncTurnButtons(); return; }
+  if (!window.confirm("Write the turned photos now? Your original photos will not be touched.")) return;
+  $("turnout").textContent = "Turning…";
+  try {
+    const job = await run("rotate", Object.assign(turnArgs(), { yes: true }), (j) => { if (j.message) $("turnout").textContent = j.message; });
+    $("turnout").textContent = job.text;
+    remember("turndir");
+    turn.hasNew = false;
+    turn.degrees.clear(); turn.tiles.forEach((_, id) => paintTile(id));
+  } catch (e) { $("turnout").textContent = "Error: " + e.message; }
 }));
 
 // ---------- report ----------

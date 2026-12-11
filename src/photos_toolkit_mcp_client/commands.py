@@ -61,6 +61,20 @@ def _convert_args(args: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+def _rotate_args(args: dict[str, Any]) -> dict[str, Any]:
+    out = _albums_confirm(args)
+    text = out.pop("turns", None)
+    if text:
+        turns = []
+        for part in str(text).replace(" ", "").split(","):
+            ident, _, degrees = part.partition(":")
+            if not ident.isdigit() or degrees not in ("90", "180", "270"):
+                raise CommandError(f"--turns must look like 12:90,15:270 (photo id, then 90, 180 or 270). Got '{part}'.")
+            turns.append({"photo_id": int(ident), "degrees": int(degrees)})
+        out["turns"] = turns
+    return out
+
+
 def _status(value: str) -> Callable[[dict[str, Any]], dict[str, Any]]:
     return lambda args: {**args, "status": value}
 
@@ -160,6 +174,18 @@ COMMANDS: tuple[Command, ...] = (
         OUTPUT_DIR,
         Param("yes", "confirm", "flag", help="Write the files (without it only the plan is shown)"),
     ), asks_output_dir="converted", adjust=_convert_args),
+    Command("photos", "edit_list_photos", "List scanned photos with their ids, to choose which to turn.", (
+        Param("folder", "folder", help="Only photos inside this scanned folder"),
+        Param("offset", "offset", "int", help="Start at this photo (default 0)"),
+        Param("limit", "limit", "int", help="How many to show, 1-60 (default 24)"),
+    )),
+    Command("rotate", "edit_rotate_photos", "Turn photos into NEW files (plan unless --yes). Use --turns or --straighten.", (
+        Param("turns", "turns", help="Photo id and degrees clockwise, for example 12:90,15:270"),
+        Param("straighten", "straighten", "flag", help="Also fix photos that carry a 'turn me' note"),
+        Param("folder", "folder", help="With --straighten: only photos inside this scanned folder"),
+        OUTPUT_DIR,
+        Param("yes", "confirm", "flag", help="Write the files (without it only the plan is shown)"),
+    ), asks_output_dir="converted", adjust=_rotate_args),
     Command("approve", "edit_update_proposal", "Approve crop proposals by id (or --all-sure). Crops nothing.", (
         Param("ids", "proposal_ids", "ints", positional=True, help="Proposal ids: the number after 'id' in the lists"),
         Param("all-sure", "all_sure", "flag", help="Approve every proposal with clear edges that is still waiting"),

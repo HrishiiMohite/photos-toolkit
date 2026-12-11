@@ -266,6 +266,33 @@ def _convert(d: dict) -> list[str]:
     return lines
 
 
+def _photos(d: dict) -> list[str]:
+    lines = [f"{d['shown']} of {d['total']} photo(s), starting at {d['offset']}:", ""]
+    for p in d["photos"]:
+        size = f"{p['width']}x{p['height']}" if p.get("width") else "?"
+        lines.append(f"  id {p['id']:<6} {p['name']}  ({size}, {p.get('format') or '?'})")
+    return lines + [""] + list(d["notes"])
+
+
+def _rotate(d: dict) -> list[str]:
+    header = (f"PLAN (nothing written yet): {d['planned']} photo(s) to turn, folder {d['output_dir']}" if d["dry_run"]
+              else f"Wrote {d['written']} file(s) in {d['output_dir']}. Skipped {d['skipped']}, failed {d['failed']}.")
+    lines = [header, ""]
+    for i in d["items"]:
+        what = f"{i['degrees']} degrees clockwise" if i["degrees"] else "make it upright"
+        if i["why"] == "turn-me note":
+            what = "has a 'turn me' note: make it upright"
+        if i["status"] in ("new", "written"):
+            lines.append(f"  {i['status']:<8} id {i['photo_id']:<6} {i['name']}: {what} ->  {i['target_path']}"
+                         + (f"  ({i['reason']})" if i.get("reason") else ""))
+        else:
+            lines.append(f"  {i['status']:<8} id {i['photo_id']:<6} {i['name']}  ({i['reason']})")
+    lines += [""] + list(d["notes"])
+    if d["dry_run"] and any(i["status"] == "new" for i in d["items"]):
+        lines.append("Run the same command with --yes to write these files.")
+    return lines
+
+
 def _tools(d: dict) -> list[str]:
     width = max((len(t["name"]) for t in d["tools"]), default=10)
     lines = []
@@ -288,7 +315,7 @@ FORMATTERS = {
     "groups": _groups, "preview": _preview, "savings": _savings, "suggest-albums": _suggest,
     "create-albums": _create, "report": _report, "find-screenshots": _find_screenshots,
     "proposals": _proposals, "crop-preview": _crop_preview, "update-proposal": _update_proposal, "approve": _update_proposal, "reject": _update_proposal,
-    "undo": _update_proposal, "crop": _crop, "convert": _convert,
+    "undo": _update_proposal, "crop": _crop, "convert": _convert, "photos": _photos, "rotate": _rotate,
     "tools": _tools, "prompts": _prompts, "resources": _resources,
 }
 

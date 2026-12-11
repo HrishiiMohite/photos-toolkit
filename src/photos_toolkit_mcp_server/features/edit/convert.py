@@ -137,8 +137,14 @@ def _convert(ctx, folder, sources, target, quality, output_dir, dry_run, progres
     return result
 
 
-def _prepare(path: Path, fmt: str) -> tuple[Image.Image, dict]:
-    """The upright picture and the save options (EXIF with rotation note reset, colour profile)."""
+_TURN = {90: Image.Transpose.ROTATE_270, 180: Image.Transpose.ROTATE_180, 270: Image.Transpose.ROTATE_90}
+
+
+def _prepare(path: Path, fmt: str, turn: int = 0) -> tuple[Image.Image, dict]:
+    """The upright picture and the save options (EXIF with rotation note reset, colour profile).
+
+    `turn` is an extra clockwise turn in degrees (90, 180 or 270) applied after the picture is upright.
+    """
     register_heif()
     with Image.open(to_long_path(path)) as img:
         img.load()
@@ -153,6 +159,8 @@ def _prepare(path: Path, fmt: str) -> tuple[Image.Image, dict]:
         exif_bytes = exif.tobytes() if len(exif) else b""
         has_alpha = upright.mode in ("RGBA", "LA") or (upright.mode == "P" and "transparency" in upright.info)
         picture = upright.convert("RGBA" if has_alpha else "RGB") if fmt != "JPEG" else to_rgb(upright)
+        if turn:
+            picture = picture.transpose(_TURN[turn])
         picture.load()
     options: dict = {}
     if exif_bytes:
@@ -162,8 +170,9 @@ def _prepare(path: Path, fmt: str) -> tuple[Image.Image, dict]:
     return picture, options
 
 
-def _write_one(row, item: ConvertItem, fmt: str, quality: int) -> Path:
-    picture, options = _prepare(Path(row["path"]), fmt)
+def _write_one(row, item, fmt: str, quality: int, turn: int = 0) -> Path:
+    """Write one new file at item.target_path (or the next free name). Used by convert and rotate."""
+    picture, options = _prepare(Path(row["path"]), fmt, turn)
     if fmt == "JPEG":
         options.update(quality=quality, optimize=True)
     elif fmt == "WEBP":
