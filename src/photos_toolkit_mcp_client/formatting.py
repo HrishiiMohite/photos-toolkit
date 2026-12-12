@@ -315,7 +315,10 @@ def _compress(d: dict) -> list[str]:
     else:
         header = (f"Wrote {d['written']} file(s) to {d['output_dir']}. Skipped {d['skipped']}, failed {d['failed']}. "
                   f"{_bytes(d['source_bytes'])} -> {_bytes(d['result_bytes'])}, saved {_bytes(d['saved_bytes'])} ({d['saved_percent']:g}%).")
-    lines = [header, f"Folder for the new files: {d['output_dir']}", ""]
+    lines = [header, f"Folder for the new files: {d['output_dir']}"]
+    if d.get("ffmpeg"):
+        lines.append(f"ffmpeg: {d['ffmpeg']}")
+    lines.append("")
     for e in d["estimates"]:
         lines.append(f"  {e['format']}: {e['files']} file(s), about {e['average_saving_percent']:g}% smaller (from {e['sampled']} sample(s))")
     if d["estimates"]:
@@ -326,11 +329,17 @@ def _compress(d: dict) -> list[str]:
             tag = f"  [{i['similarity_label']}]" if i.get("similarity_label") and i["similarity_label"] != "identical" else ""
             lines.append(f"  {i['status']:<8} {i['name']}: {_bytes(i['source_bytes'])} -> {size}{tag}"
                          + (f"  ({i['reason']})" if i.get("reason") else ""))
+            if i.get("detail"):
+                lines.append(f"           {i['detail']}")
         else:
             lines.append(f"  {i['status']:<8} {i['name']}  ({i['reason']})")
     if d["dry_run"] and any(i["status"] == "new" for i in d["items"]):
         lines.append("Run the same command with --yes to write these files.")
     return lines
+
+
+def _stop(d: dict) -> list[str]:
+    return [d["message"]]
 
 
 def _tools(d: dict) -> list[str]:
@@ -355,7 +364,7 @@ FORMATTERS = {
     "groups": _groups, "preview": _preview, "savings": _savings, "suggest-albums": _suggest,
     "create-albums": _create, "report": _report, "find-screenshots": _find_screenshots,
     "proposals": _proposals, "crop-preview": _crop_preview, "update-proposal": _update_proposal, "approve": _update_proposal, "reject": _update_proposal,
-    "undo": _update_proposal, "crop": _crop, "convert": _convert, "media": _media, "compress": _compress, "photos": _photos, "rotate": _rotate,
+    "undo": _update_proposal, "crop": _crop, "convert": _convert, "media": _media, "stop-compress": _stop, "compress": _compress, "photos": _photos, "rotate": _rotate,
     "tools": _tools, "prompts": _prompts, "resources": _resources,
 }
 

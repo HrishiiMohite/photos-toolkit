@@ -200,9 +200,13 @@ COMMANDS: tuple[Command, ...] = (
         Param("min-saving", "min_saving_percent", "int", help="Skip files that would shrink by less than this percent (default 10)"),
         Param("include-heic", "include_heic", "flag", help="Also compress HEIC photos (skipped by default)"),
         Param("no-recursive", "recursive", "noflag", help="Do not look inside sub-folders"),
+        Param("video-codec", "video_codec", choices=("same", "h264", "h265"), help="Video codec (default: keep the video's own)"),
+        Param("video-crf", "video_crf", "int", help="Video quality 18-32, lower keeps more detail (overrides the preset)"),
+        Param("video-max-height", "video_max_height", "int", help="Also shrink videos taller than this many pixels (at least 480)"),
         OUTPUT_DIR,
         Param("yes", "confirm", "flag", help="Write the files (without it only the plan is shown)"),
     ), asks_output_dir="compressed", adjust=_albums_confirm),
+    Command("stop-compress", "compress_stop_job", "Stop a running compress job (finished files are kept)."),
     Command("approve", "edit_update_proposal", "Approve crop proposals by id (or --all-sure). Crops nothing.", (
         Param("ids", "proposal_ids", "ints", positional=True, help="Proposal ids: the number after 'id' in the lists"),
         Param("all-sure", "all_sure", "flag", help="Approve every proposal with clear edges that is still waiting"),

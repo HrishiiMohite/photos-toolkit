@@ -46,6 +46,8 @@ class CompressItem(BaseModel):
     saved_percent: float | None = None
     similarity_db: float | None = Field(default=None, description="Photos: how close the result is to the original (higher is closer)")
     similarity_label: str | None = None
+    detail: str | None = Field(default=None, description="Videos: what is in the file and what it becomes")
+    duration_seconds: float | None = None
 
 
 class FormatEstimate(BaseModel):
@@ -66,6 +68,12 @@ class CompressResult(BaseModel):
     min_saving_percent: int
     min_quality_db: float
     max_side: int | None = None
+    video_codec: str = "same"
+    video_crf: int | None = None
+    video_max_height: int | None = None
+    ffmpeg: str | None = Field(default=None, description="The ffmpeg used for videos, when there are videos")
+    estimated_minutes: float | None = Field(default=None, description="Dry run: about how long the videos will take")
+    stopped: bool = False
     planned: int
     written: int
     skipped: int

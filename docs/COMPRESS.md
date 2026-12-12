@@ -43,5 +43,26 @@ photos of each format, so you see the real numbers for your photos before anythi
 
 ## Videos
 
-Video compression is the next stage. It needs ffmpeg, which you install yourself (for example `brew install ffmpeg`).
-Videos are listed but skipped for now.
+Videos need **ffmpeg**, which you install yourself (macOS `brew install ffmpeg`, Windows `winget install ffmpeg`,
+Linux `sudo apt install ffmpeg`). `photos-toolkit-client setup` shows whether it was found. If it is installed
+somewhere unusual, set `PHOTOS_TOOLKIT_FFMPEG` to its full path. Without ffmpeg, photos still work and videos are
+skipped with a reminder.
+
+```
+photos-toolkit-client compress ~/Movies/trip --preset balanced           # plan, estimate and expected time
+photos-toolkit-client compress ~/Movies/trip --video-max-height 1080 --yes
+photos-toolkit-client stop-compress                                      # from a second terminal; finished files are kept
+```
+
+- The video keeps its codec family (H.264 stays H.264, HEVC stays HEVC). `--video-codec h265` makes smaller files
+  that older TVs and players may not play; `h264` plays everywhere.
+- Quality number (CRF, lower keeps more detail): gentle 20 (H.264) / 24 (H.265), balanced 23 / 26, strong 26 / 29.
+  `--video-crf 18-32` sets it yourself. `--video-max-height 1080` also shrinks 4K videos (the biggest saving).
+- Kept: creation date, location and other tags, chapters, audio (copied when possible), 10-bit and HLG HDR (as 10-bit HEVC).
+  Rotation notes are applied so the picture is upright.
+- Skipped on purpose: HDR10 (PQ) and Dolby Vision profile 5 videos (saving them again would change their colours),
+  and the short clip of a Live Photo.
+- A video that would be less than 10% smaller is left alone (many phone videos are already efficient).
+- The estimate encodes a 10-second piece of up to three videos and tells you the expected total time.
+  Encoding takes real time: roughly the length of the video or more, depending on your computer.
+- Mkv, avi, webm and similar files become .mp4. The new video's length is checked against the original.

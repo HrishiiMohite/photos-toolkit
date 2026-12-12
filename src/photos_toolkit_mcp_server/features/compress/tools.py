@@ -11,9 +11,16 @@ from pydantic import Field
 
 from ...core.context import AppContext
 from . import service
+from pydantic import BaseModel
+
 from .models import CompressResult, ListMediaResult
 from .presets import DEFAULT_MIN_QUALITY_DB, DEFAULT_MIN_SAVING_PERCENT
 from .service import CompressError
+
+
+class StopResult(BaseModel):
+    running: bool
+    message: str
 
 
 def register_tools(mcp: MCPServer, ctx: AppContext) -> None:
@@ -51,7 +58,12 @@ def register_tools(mcp: MCPServer, ctx: AppContext) -> None:
             "optionally shrinks pictures larger than that many pixels. A photo that would be less than "
             "min_saving_percent (default 10) smaller, or whose picture would visibly change (similarity below "
             "min_quality_db, default 33 dB), is skipped. PNG is repacked losslessly. HEIC is skipped unless "
-            "include_heic=true. Videos are listed but not compressed yet. SAFE BY DEFAULT: dry_run defaults to "
+            "include_heic=true. VIDEOS (mp4, mov, m4v, mkv, avi, 3gp, webm, mts) are compressed with ffmpeg, which the "
+            "person installs themselves: the video codec stays the same family unless video_codec is 'h264' or "
+            "'h265'; video_crf (18-32, lower keeps more detail) overrides the preset; video_max_height (at least "
+            "480) also shrinks taller videos. Creation date, location and audio are kept; HLG and 10-bit video stay "
+            "10-bit; HDR10 (PQ), Dolby Vision profile 5 and Live Photo clips are skipped. Videos take minutes "
+            "each: call compress_stop_job to stop; finished files are kept. SAFE BY DEFAULT: dry_run defaults to "
             "true and only shows the plan with an estimate made from sample photos. To write files you must "
             "pass dry_run=false AND confirm=true. A folder inside a scanned photo folder, or inside a folder "
             "being compressed, is refused as output_dir."
@@ -68,6 +80,9 @@ def register_tools(mcp: MCPServer, ctx: AppContext) -> None:
         min_quality_db: Annotated[float, Field(ge=20, le=60)] = DEFAULT_MIN_QUALITY_DB,
         include_heic: bool = False,
         recursive: bool = True,
+        video_codec: Literal["same", "h264", "h265"] = "same",
+        video_crf: Annotated[int | None, Field(ge=18, le=32)] = None,
+        video_max_height: Annotated[int | None, Field(ge=480)] = None,
         output_dir: str | None = None,
         dry_run: bool = True,
         confirm: bool = False,
@@ -81,8 +96,21 @@ def register_tools(mcp: MCPServer, ctx: AppContext) -> None:
         try:
             result = await asyncio.to_thread(
                 service.compress_media, ctx, paths, preset, photo_quality, max_side, min_saving_percent, min_quality_db,
-                include_heic, recursive, output_dir, dry_run, confirm, report)
+                include_heic, recursive, output_dir, dry_run, confirm, report, video_codec, video_crf, video_max_height)
         except CompressError as exc:
             raise ToolError(str(exc)) from exc
         await asyncio.sleep(0)
         return result
+
+    @mcp.tool(
+        name="compress_stop_job",
+        description=(
+            "Stop a running compress_media job after its current step (a video being encoded is abandoned and its "
+            "partial file removed). Files already finished are kept. Does nothing when no job is running."
+        ),
+        annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False),
+    )
+    async def compress_stop_job() -> StopResult:
+        """Stop the running compress job."""
+        running = service.request_stop()
+        return StopResult(running=running, message="Stopping. Finished files are kept." if running else "No compress job is running.")

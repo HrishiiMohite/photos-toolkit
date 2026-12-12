@@ -78,7 +78,8 @@ def test_dry_run_default_writes_nothing_and_estimates(ctx, tree):
     assert plan.dry_run and plan.written == 0 and not ctx.settings.compressed_dir.exists()
     assert {e.format for e in plan.estimates} == {"JPEG", "PNG"}
     assert plan.saved_bytes > 0 and 0 < plan.saved_percent < 100
-    assert names(plan)["clip.mp4"].status == "skipped" and "not available yet" in names(plan)["clip.mp4"].reason
+    clip = names(plan)["clip.mp4"]                                     # not a real video: skipped, never a failure
+    assert clip.status == "skipped" and ("could not be read" in clip.reason or "ffmpeg was not found" in clip.reason)
     assert snapshot(tree) == before
     with pytest.raises(CompressError, match="dry_run=false AND confirm=true"):
         service.compress_media(ctx, [str(tree)], dry_run=False)

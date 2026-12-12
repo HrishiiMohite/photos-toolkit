@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 
 from ...core.context import AppContext
 from ...core.db import LATEST_VERSION
+from ...core.ffmpeg import ffmpeg_status
 from ...core.imaging import heic_support
 from ...core.platform import format_bytes, free_disk_bytes
 
@@ -113,6 +114,10 @@ def build_report(ctx: AppContext) -> SetupReport:
                        f"({format_bytes(s.clip_model_path.stat().st_size)}) is in place. "
                        "Run clip-check to test it.")
     checks.append(SetupCheck(name="CLIP (optional)", status=clip_status, detail=clip_detail))
+
+    ffmpeg_ok, ffmpeg_detail = ffmpeg_status(s.ffmpeg)
+    checks.append(SetupCheck(name="ffmpeg (video compression, optional)", status="ok" if ffmpeg_ok else "optional",
+                             detail=ffmpeg_detail))
 
     broken = [c for c in checks if c.status in ("missing", "problem")]
     needs_bootstrap = folders_missing or db_needs_work
