@@ -10,6 +10,8 @@ from pathlib import Path
 from typing import Any
 
 PHOTO_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif"}
+VIDEO_SUFFIXES = {".mp4", ".mov", ".m4v", ".mkv", ".avi", ".3gp", ".webm", ".mts", ".m2ts"}   # same list as the compress tool
+MAX_FILES = 500
 MAX_FOLDERS = 1000
 
 
@@ -43,8 +45,8 @@ def _nearest_existing(p: Path) -> Path:
     return p if p.exists() else _home()
 
 
-def list_folder(path_text: str | None) -> dict[str, Any]:
-    """List the sub-folders of a folder. Never raises for bad user input; explains in `note`."""
+def list_folder(path_text: str | None, files: bool = False) -> dict[str, Any]:
+    """List the sub-folders of a folder (and, with files=True, its photos and videos). Never raises for bad user input; explains in `note`."""
     note = None
     text = (path_text or "").strip()
     if not text:
@@ -67,6 +69,8 @@ def list_folder(path_text: str | None) -> dict[str, Any]:
 
     folders: list[dict[str, str]] = []
     photos_here = 0
+    videos_here = 0
+    media_files: list[dict[str, Any]] = []
     readable = True
     truncated = False
     try:
@@ -76,8 +80,16 @@ def list_folder(path_text: str | None) -> dict[str, Any]:
                     if entry.is_dir(follow_symlinks=True):
                         if not entry.name.startswith("."):
                             folders.append({"name": entry.name, "path": str(Path(target, entry.name))})
-                    elif os.path.splitext(entry.name)[1].lower() in PHOTO_SUFFIXES:
-                        photos_here += 1
+                    else:
+                        suffix = os.path.splitext(entry.name)[1].lower()
+                        kind = "photo" if suffix in PHOTO_SUFFIXES else "video" if suffix in VIDEO_SUFFIXES else None
+                        if kind is None or entry.name.startswith("."):
+                            continue
+                        photos_here += kind == "photo"
+                        videos_here += kind == "video"
+                        if files:
+                            media_files.append({"name": entry.name, "path": str(Path(target, entry.name)), "kind": kind,
+                                                "size": entry.stat().st_size})
                 except OSError:
                     continue
     except OSError:
@@ -86,7 +98,10 @@ def list_folder(path_text: str | None) -> dict[str, Any]:
     folders.sort(key=lambda f: f["name"].lower())
     if len(folders) > MAX_FOLDERS:
         folders, truncated = folders[:MAX_FOLDERS], True
+    media_files.sort(key=lambda m: m["name"].lower())
+    files_truncated = len(media_files) > MAX_FILES
     parent = str(target.parent) if target.parent != target else None
     return {"path": str(target), "parent": parent, "folders": folders, "photos_here": photos_here,
+            "videos_here": videos_here, "files": media_files[:MAX_FILES], "files_truncated": files_truncated,
             "places": places(), "separator": os.sep, "note": note, "readable": readable,
             "truncated": truncated}

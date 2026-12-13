@@ -201,8 +201,15 @@ def create_app(port: int = DEFAULT_PORT, extra_allowed_hosts: set[str] | None = 
         return await quick("status", {})
 
     @app.get("/api/folders")
-    async def folders(path: str = ""):
-        return await asyncio.to_thread(list_folder, path)
+    async def folders(path: str = "", files: bool = False):
+        return await asyncio.to_thread(list_folder, path, files)
+
+    @app.get("/api/media")
+    async def media_summary(path: str, recursive: bool = True):
+        values: dict[str, Any] = {"path": path, "limit": 1}
+        if not recursive:
+            values["no_recursive"] = True
+        return await quick("media", values)
 
     @app.post("/api/run", status_code=202)
     async def run(body: RunRequest):
