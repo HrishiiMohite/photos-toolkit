@@ -1,11 +1,17 @@
-# Compressing photos (and videos, next stage)
+# Compressing photos and videos
 
 Compression makes **new, smaller copies**. Your originals are never changed, moved or deleted, and the toolkit
 never overwrites a file. When you are happy with the copies, delete the originals yourself.
 
 ## How to use it
 
-Terminal:
+**On the web page:** open the **Compress** step. Add a folder (everything inside is compressed), single photos and
+videos (**Add files…** shows tick-boxes), or type a full path. Choose Gentle, Balanced or Strong (**More choices**
+has photo quality, video quality, shrink size, video format, HEIC and the minimum saving), optionally choose the
+folder for the new files, and click **Estimate**. **Compress now** unlocks once the estimate matches your settings.
+**Stop** keeps the files already made. Nothing is ever replaced; delete originals yourself afterwards.
+
+**In the terminal:**
 
 ```
 photos-toolkit-client media ~/Pictures/trip                     # what is in the folder, with sizes
@@ -66,3 +72,22 @@ photos-toolkit-client stop-compress                                      # from 
 - The estimate encodes a 10-second piece of up to three videos and tells you the expected total time.
   Encoding takes real time: roughly the length of the video or more, depending on your computer.
 - Mkv, avi, webm and similar files become .mp4. The new video's length is checked against the original.
+
+## Try it on made-up files first
+
+```
+uv run python scripts/make_demo_media.py ~/photos-toolkit-compress-demo
+photos-toolkit-client compress ~/photos-toolkit-compress-demo
+photos-toolkit-client compress ~/photos-toolkit-compress-demo --yes
+```
+
+The folder holds 3 large JPEGs, a PNG and (with ffmpeg) a 4-second video. Expect roughly half the space saved.
+
+## Checklist for your real photos and videos
+
+1. Copy about 20 photos and 2-3 short videos into a test folder. Start there, not with the whole library.
+2. Run **Estimate** with Balanced. Check the "expected time" for videos.
+3. Click **Compress now** into an empty output folder. Open a few new photos next to their originals, zoomed in.
+4. Play the new videos start to finish: sound, date shown in your gallery app, rotation, HDR look.
+5. Only if you like the result, run the whole library. Gentle is the safest first choice; try Strong on a copy of one folder to compare.
+6. Delete the originals yourself, only after backing up the new files.

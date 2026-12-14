@@ -104,6 +104,14 @@ quality 95 (a very small loss, usually invisible), HEIC photos are saved as JPEG
 In the terminal: `photos-toolkit-client photos` lists photo ids, then
 `photos-toolkit-client rotate --turns 12:90,15:270` (add `--yes` to write) or `rotate --straighten`.
 
+## Compressing photos and videos
+
+On the **Compress** step, add folders or single files, choose Gentle, Balanced or Strong, and click **Estimate**
+(nothing is written). Then click **Compress now**. The smaller copies go to the folder you choose (or the toolkit's
+`compressed` folder, `PHOTOS_TOOLKIT_COMPRESSED_DIR`); your originals are never changed, and you delete them yourself
+later. Videos need ffmpeg installed. See [COMPRESS.md](COMPRESS.md) for details and a checklist for your real files.
+In the terminal: `photos-toolkit-client compress FOLDER` (add `--yes` to write).
+
 ## 6. When something goes wrong
 
 | What you see | What to do |
