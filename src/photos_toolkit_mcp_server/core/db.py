@@ -145,6 +145,21 @@ MIGRATIONS: list[str] = [
     ALTER TABLE match_members ADD COLUMN rotation INTEGER NOT NULL DEFAULT 0;
     ALTER TABLE match_runs ADD COLUMN rotations INTEGER NOT NULL DEFAULT 0;
     """,
+    # Version 8: measurements used to rank the best photos (rank feature). One row per photo AND layer
+    # ('technical' now; composition, faces, aesthetic later), so one layer can be redone without the others.
+    # file_size + file_mtime_ns say which version of the file was measured; algo_version says which maths was used.
+    """
+    CREATE TABLE photo_quality (
+        photo_id INTEGER NOT NULL REFERENCES photos(id) ON DELETE CASCADE,
+        layer TEXT NOT NULL,
+        algo_version INTEGER NOT NULL,
+        file_size INTEGER NOT NULL,
+        file_mtime_ns INTEGER NOT NULL,
+        metrics TEXT NOT NULL,
+        analyzed_at TEXT NOT NULL,
+        PRIMARY KEY (photo_id, layer)
+    );
+    """,
 ]
 
 LATEST_VERSION = len(MIGRATIONS)
