@@ -317,6 +317,31 @@ def _fix_dates(d: dict) -> list[str]:
     return lines
 
 
+def _rank_analyze(d: dict) -> list[str]:
+    head = (f"Measured {d['analyzed']} photo(s) in {d['seconds']:g} s; {d['cached']} were already measured; {d['failed']} could not be read."
+            + (" Stopped early." if d["stopped"] else ""))
+    return [head, *[f"  {line}" for line in d["failures"]]]
+
+
+def _best(d: dict) -> list[str]:
+    word = "Lowest scores first" if d["order"] == "worst" else "Best first"
+    lines = [f"{d['total']} photo(s). {word}. ({d['measured']} measured)", ""]
+    start = d["offset"] + 1
+    for number, p in enumerate(d["photos"], start=start):
+        pt = p["parts"]
+        flag = f"   [{', '.join(p['flags'])}]" if p["flags"] else ""
+        lines.append(f"{number:>3}. {p['score']:>5.1f}  id {p['photo_id']:<6} {p['name']}  "
+                     f"(sharp {pt['sharpness']:.0f}, light {pt['exposure']:.0f}, clean {pt['noise']:.0f}, "
+                     f"size {pt['resolution']:.0f}, contrast {pt['contrast']:.0f}){flag}")
+    if d["photos"]:
+        lines.append("Explain one with: explain ID")
+    return lines
+
+
+def _explain(d: dict) -> list[str]:
+    return list(d["lines"])
+
+
 def _bytes(n: int | float) -> str:
     value = float(n)
     for unit in ("B", "KB", "MB", "GB"):
@@ -390,7 +415,7 @@ FORMATTERS = {
     "groups": _groups, "preview": _preview, "savings": _savings, "suggest-albums": _suggest,
     "create-albums": _create, "report": _report, "find-screenshots": _find_screenshots,
     "proposals": _proposals, "crop-preview": _crop_preview, "update-proposal": _update_proposal, "approve": _update_proposal, "reject": _update_proposal,
-    "undo": _update_proposal, "crop": _crop, "convert": _convert, "media": _media, "stop-compress": _stop, "compress": _compress, "photos": _photos, "rotate": _rotate, "dates": _dates, "fix-dates": _fix_dates,
+    "undo": _update_proposal, "crop": _crop, "convert": _convert, "media": _media, "stop-compress": _stop, "compress": _compress, "photos": _photos, "rotate": _rotate, "dates": _dates, "rank": _rank_analyze, "best": _best, "explain": _explain, "fix-dates": _fix_dates,
     "tools": _tools, "prompts": _prompts, "resources": _resources,
 }
 

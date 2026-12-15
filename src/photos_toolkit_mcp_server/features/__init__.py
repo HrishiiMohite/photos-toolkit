@@ -20,6 +20,7 @@ FEATURES: list[str] = [
     "reports",
     "edit",
     "compress",
+    "rank",
 ]
 
 

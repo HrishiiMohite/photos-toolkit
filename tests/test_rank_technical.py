@@ -103,6 +103,12 @@ def test_jpeg_blockiness_needs_heavy_compression(tmp_path):
     assert "compression blocks" in flags
 
 
+def test_blurry_photo_is_not_called_blocky(tmp_path):
+    path = tmp_path / "soft.jpg"
+    detailed(2, (1600, 1200)).filter(ImageFilter.GaussianBlur(6)).save(path, quality=92)
+    assert technical.measure_file(path)["blockiness"] == 1.0
+
+
 def test_measure_file_reads_png_and_rotated_jpeg(tmp_path):
     png = tmp_path / "a.png"
     detailed().save(png)

@@ -75,6 +75,13 @@ def _rotate_args(args: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+def _best_args(args: dict[str, Any]) -> dict[str, Any]:
+    out = dict(args)
+    if out.get("order") is True:               # the --worst flag
+        out["order"] = "worst"
+    return out
+
+
 def _fix_dates_args(args: dict[str, Any]) -> dict[str, Any]:
     out = _albums_confirm(args)
     text = out.pop("dates", None)
@@ -235,6 +242,25 @@ COMMANDS: tuple[Command, ...] = (
         Param("yes", "confirm", "flag", help="Write the files (without it only the plan is shown)"),
     ), asks_output_dir="compressed", adjust=_albums_confirm),
     Command("stop-compress", "compress_stop_job", "Stop a running compress job (finished files are kept)."),
+    Command("rank", "rank_analyze_photos", "Measure the quality of scanned photos (needed once; ranking is then instant).", (
+        Param("folder", "folder", positional=True, help="Only photos inside this scanned folder (default: all)"),
+        Param("force", "force", "flag", help="Measure everything again"),
+    )),
+    Command("best", "rank_list_best_photos", "Rank photos by technical quality, best first (measures first if needed).", (
+        Param("folder", "folder", positional=True, help="Only photos inside this scanned folder (default: all)"),
+        Param("worst", "order", "flag", help="Lowest scores first (blurry and dark photos to look at)"),
+        Param("top", "top", "int", help="Keep only the first N"),
+        Param("min-score", "min_score", "float", help="Only scores at or above this (0-100)"),
+        Param("offset", "offset", "int"),
+        Param("limit", "limit", "int", help="How many to show, 1-200 (default 20)"),
+        Param("no-measure", "measure_first", "noflag", help="Do not measure new photos first"),
+    ), adjust=_best_args),
+    Command("explain", "rank_explain_photo", "Explain one photo's score (give its id, or --path).", (
+        Param("id", "photo_id", "int", positional=True, help="Photo id: the number shown in the lists"),
+        Param("path", "path", help="Or the photo's full path"),
+        Param("folder", "folder", help="Compare only with photos inside this scanned folder (use the same one as for 'best')"),
+    )),
+    Command("stop-rank", "rank_stop_job", "Stop a running rank job (measurements so far are kept)."),
     Command("approve", "edit_update_proposal", "Approve crop proposals by id (or --all-sure). Crops nothing.", (
         Param("ids", "proposal_ids", "ints", positional=True, help="Proposal ids: the number after 'id' in the lists"),
         Param("all-sure", "all_sure", "flag", help="Approve every proposal with clear edges that is still waiting"),

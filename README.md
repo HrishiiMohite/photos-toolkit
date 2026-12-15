@@ -9,6 +9,7 @@ them into album folders or a report.
 
 It can also convert formats, turn photos, and **compress photos and videos** into smaller new copies
 (see [docs/COMPRESS.md](docs/COMPRESS.md); videos need ffmpeg).
+It can also **rank photos by quality** to find the best ones (see [docs/RANK.md](docs/RANK.md)).
 
 **Your original photos are never modified, moved or deleted.** The toolkit only reads them. Everything
 it writes (its index, thumbnails, albums, reports) is new files in folders you can see and choose.

@@ -16,7 +16,7 @@ from ...core.logging import safe_text
 from ...core.platform import resolve_user_path
 from ..edit.service import _inside, _key
 from . import scoring, technical
-from .models import AnalyzeResult, ScoredPhoto
+from .models import AnalyzeResult, ExplainResult, ListBestResult, ScoredPhoto
 
 ProgressFn = Callable[[int, int, str], None]
 LAYER = "technical"
@@ -66,7 +66,8 @@ def _cached(ctx: AppContext, ids: list[int]) -> dict[int, dict]:
 
 
 def analyze_photos(ctx: AppContext, folder: str | None = None, force: bool = False,
-                   progress: ProgressFn | None = None, workers: int | None = None) -> AnalyzeResult:
+                   progress: ProgressFn | None = None, workers: int | None = None,
+                   only_ids: set[int] | None = None) -> AnalyzeResult:
     """Measure every scanned photo in `folder` (or all) that is new, changed or measured with older maths."""
     if not RANK_LOCK.acquire(blocking=False):
         raise RankError("A ranking analysis is already running. Wait for it to finish, or stop it, then try again.")
@@ -74,6 +75,8 @@ def analyze_photos(ctx: AppContext, folder: str | None = None, force: bool = Fal
     started = time.monotonic()
     try:
         rows = _rows(ctx, folder)
+        if only_ids is not None:
+            rows = [r for r in rows if r["id"] in only_ids]
         cache = _cached(ctx, [r["id"] for r in rows])
         todo, cached = [], 0
         for r in rows:
@@ -131,23 +134,102 @@ def analyze_photos(ctx: AppContext, folder: str | None = None, force: bool = Fal
         RANK_LOCK.release()
 
 
-def score_photos(ctx: AppContext, folder: str | None = None) -> tuple[list[ScoredPhoto], int]:
-    """Scores for every measured photo in scope, best first, and how many photos still have no measurement.
-
-    Sharpness is also compared with the other photos in the folder when there are enough of them.
-    """
+def _scored(ctx: AppContext, folder: str | None) -> tuple[list[tuple[ScoredPhoto, dict]], int]:
+    """(photo, raw measurements) for every measured photo in scope, best first, and how many have no measurement."""
     rows = _rows(ctx, folder)
     cache = _cached(ctx, [r["id"] for r in rows])
     usable = [(r, cache[r["id"]]["metrics"]) for r in rows
               if r["id"] in cache and cache[r["id"]]["algo"] == scoring.ALGO_VERSION
               and cache[r["id"]]["size"] == r["size"] and cache[r["id"]]["mtime"] == r["mtime_ns"]]
     population = [m["sharp_top"] for _, m in usable]
-    scored = []
+    scored: list[tuple[ScoredPhoto, dict]] = []
     for r, metrics in usable:
         parts = scoring.technical_parts(metrics, population)
         flags, reasons = scoring.describe(metrics, parts)
-        scored.append(ScoredPhoto(photo_id=r["id"], path=r["path"], name=Path(r["path"]).name,
-                                  score=scoring.technical_score(parts), parts=parts, flags=flags, reasons=reasons,
-                                  width=int(metrics["width"]), height=int(metrics["height"])))
-    scored.sort(key=lambda p: (-p.score, p.path))
+        scored.append((ScoredPhoto(photo_id=r["id"], path=r["path"], name=Path(r["path"]).name,
+                                   score=scoring.technical_score(parts), parts=parts, flags=flags, reasons=reasons,
+                                   width=int(metrics["width"]), height=int(metrics["height"])), metrics))
+    scored.sort(key=lambda item: (-item[0].score, item[0].path))
     return scored, len(rows) - len(usable)
+
+
+def score_photos(ctx: AppContext, folder: str | None = None) -> tuple[list[ScoredPhoto], int]:
+    """Scores for every measured photo in scope, best first, and how many photos still have no measurement.
+
+    Sharpness is also compared with the other photos in the folder when there are enough of them.
+    """
+    scored, missing = _scored(ctx, folder)
+    return [photo for photo, _ in scored], missing
+
+
+def best_photos(ctx: AppContext, folder: str | None = None, order: str = "best", top: int | None = None,
+                min_score: float | None = None, offset: int = 0, limit: int = 20, measure_first: bool = True,
+                progress: ProgressFn | None = None) -> ListBestResult:
+    analysis = analyze_photos(ctx, folder, progress=progress) if measure_first else None
+    if analysis and analysis.stopped:
+        raise RankError("Stopped before every photo was measured. Photos measured so far are saved; run it again to continue.")
+    scored, missing = _scored(ctx, folder)
+    photos = [photo for photo, _ in scored]
+    measured = len(photos)
+    if min_score is not None:
+        photos = [p for p in photos if p.score >= min_score]
+    if order == "worst":
+        photos = photos[::-1]
+    if top is not None:
+        photos = photos[:top]
+    page = photos[offset: offset + limit]
+    notes = []
+    if missing and not measure_first:
+        notes.append(f"{missing} photo(s) have no score yet. Run the rank command (or leave measuring on) first.")
+    elif missing:
+        notes.append(f"{missing} photo(s) could not be read and are not ranked.")
+    if offset + len(page) < len(photos):
+        notes.append(f"Showing {offset + 1}-{offset + len(page)} of {len(photos)}. Use offset={offset + len(page)} for the next page.")
+    if measured and measured < scoring.RELATIVE_MIN_PHOTOS:
+        notes.append(f"Only {measured} photos: sharpness is judged on its own, not against the rest of the folder.")
+    return ListBestResult(folder=folder, order=order, measured=measured, not_measured=missing, total=len(photos),
+                          offset=offset, shown=len(page), photos=page, analysis=analysis, notes=notes)
+
+
+def _bar(value: float) -> str:
+    filled = int(round(value / 10))
+    return "#" * filled + "." * (10 - filled)
+
+
+def explain_photo(ctx: AppContext, photo_id: int | None = None, path: str | None = None, folder: str | None = None,
+                  progress: ProgressFn | None = None) -> ExplainResult:
+    if photo_id is None and not path:
+        raise RankError("Say which photo: give photo_id (the number shown in lists) or path (its full path).")
+    everything = _rows(ctx, None)
+    if photo_id is not None:
+        match = [r for r in everything if r["id"] == photo_id]
+    else:
+        key = _key(str(resolve_user_path(path)))
+        match = [r for r in everything if _key(r["path"]) == key]
+    if not match:
+        raise RankError(f"That photo is not in the index. Read its folder first, then use rank or best to see valid ids.")
+    row = match[0]
+    scope_rows = {r["id"] for r in _rows(ctx, folder)} if folder else None
+    if scope_rows is not None and row["id"] not in scope_rows:
+        raise RankError("That photo is not inside the folder you gave for comparison.")
+    analyze_photos(ctx, folder, progress=progress, only_ids={row["id"]})
+    # Score against the others measured in scope; measure none of them here (use rank / best for that).
+    scored, _ = _scored(ctx, folder)
+    for position, (photo, metrics) in enumerate(scored, start=1):
+        if photo.photo_id == row["id"]:
+            break
+    else:
+        raise RankError(f"'{safe_text(Path(row['path']).name)}' could not be read, so it has no score.")
+    p = photo.parts
+    lines = [f"{photo.name}: score {photo.score:g} out of 100, number {position} of {len(scored)} measured photos"
+             + (f" in {safe_text(folder)}." if folder else "."), ""]
+    for name, weight in scoring.WEIGHTS.items():
+        value = getattr(p, name)
+        lines.append(f"  {name:<11} {value:>5.1f}  [{_bar(value)}]  counts {weight}%")
+    lines += ["", *[f"  - {reason}" for reason in photo.reasons]] if photo.reasons else []
+    lines += ["", f"Size {photo.width} x {photo.height} ({metrics['megapixels']:g} megapixels). Edge detail {metrics['sharp_top']:g}, "
+              f"grain {metrics['noise_sigma']:g}, average brightness {metrics['mean']:g} of 255."]
+    return ExplainResult(photo=photo, rank=position, of=len(scored), folder=folder, weights=dict(scoring.WEIGHTS),
+                         measurements=metrics, lines=lines,
+                         notes=["Scores are relative: sharpness is compared with the rest of the folder, so the same photo can score "
+                                "differently next to other photos."] if len(scored) >= scoring.RELATIVE_MIN_PHOTOS else [])

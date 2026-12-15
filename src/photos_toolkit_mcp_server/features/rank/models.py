@@ -1,6 +1,8 @@
 """Plain data shapes for ranking."""
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 
@@ -36,3 +38,36 @@ class AnalyzeResult(BaseModel):
     seconds: float
     failures: list[str] = Field(default_factory=list, description="'name: reason' for photos that could not be read")
     notes: list[str] = Field(default_factory=list)
+
+
+class ListBestResult(BaseModel):
+    """Photos ranked by score. order='best' lists the highest first, 'worst' the lowest first."""
+
+    folder: str | None = None
+    order: Literal["best", "worst"]
+    measured: int = Field(description="Photos with a score")
+    not_measured: int = Field(description="Photos that could not be measured (unreadable) or were not measured yet")
+    total: int = Field(description="Photos that match the filters (after min_score and top)")
+    offset: int
+    shown: int
+    photos: list[ScoredPhoto]
+    analysis: AnalyzeResult | None = Field(default=None, description="What was measured first, when measure_first was used")
+    notes: list[str] = Field(default_factory=list)
+
+
+class ExplainResult(BaseModel):
+    """One photo's score, taken apart."""
+
+    photo: ScoredPhoto
+    rank: int = Field(description="Position among the photos in scope, 1 = best")
+    of: int
+    folder: str | None = None
+    weights: dict[str, int] = Field(description="How much each part counts, in percent")
+    measurements: dict[str, float | None] = Field(description="The raw numbers behind the parts")
+    lines: list[str] = Field(description="The explanation in plain words, ready to print")
+    notes: list[str] = Field(default_factory=list)
+
+
+class StopResult(BaseModel):
+    running: bool
+    message: str

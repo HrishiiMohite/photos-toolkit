@@ -29,6 +29,7 @@ WORK_SIDE = 1024
 GRID = 4
 BLOCK_CROP = 512
 BLOCK_MAX_PIXELS = 24_000_000
+MIN_BLOCK_DETAIL = 2.0                    # average step between neighbouring pixels needed to judge blockiness
 
 
 def _tiles(a: np.ndarray, grid: int = GRID) -> np.ndarray:
@@ -71,7 +72,9 @@ def blockiness(gray: np.ndarray) -> float:
         edge = (idx % 8) == 7
         along = np.compress(edge, d, axis=axis).mean()
         inside = np.compress(~edge, d, axis=axis).mean()
-        ratios.append(along / max(inside, 1e-6))
+        if inside < MIN_BLOCK_DETAIL:              # smooth or blurry picture: block edges cannot be told from gentle gradients
+            return 1.0
+        ratios.append(along / inside)
     return float(np.mean(ratios))
 
 
