@@ -86,3 +86,65 @@ class RotatePhotosResult(BaseModel):
     items: list[RotateItem]
     items_shown: int
     notes: list[str] = Field(default_factory=list)
+
+
+class DateSuggestion(BaseModel):
+    photo_id: int
+    name: str
+    path: str
+    format: str | None = None
+    current_date: str | None = Field(default=None, description="Date in the picture's camera data now, or null if it has none")
+    suggested_date: str = Field(description="YYYY-MM-DD HH:MM:SS")
+    source: Literal["file name", "file time"]
+    detail: str = Field(description="Plain-words reason, for example 'date and time from the file name'")
+    fixable: bool = Field(description="False for formats whose date cannot be written (HEIC, WEBP, ...)")
+    problem: str | None = None
+
+
+class SuggestDatesResult(BaseModel):
+    """What edit_suggest_dates returns. Read-only."""
+
+    folder: str | None = None
+    scanned: int = Field(description="Photos looked at")
+    with_date: int = Field(description="Photos that already have a date in their camera data")
+    without_date: int
+    no_suggestion: int = Field(description="Photos without a date and nothing to guess from")
+    total: int = Field(description="Suggestions found")
+    offset: int
+    shown: int
+    suggestions: list[DateSuggestion]
+    notes: list[str] = Field(default_factory=list)
+
+
+class DateFix(BaseModel):
+    """One photo and the date to write, 'YYYY-MM-DD HH:MM:SS' (a 'T' instead of the space is fine)."""
+
+    photo_id: int
+    date: str
+
+
+class FixDateItem(BaseModel):
+    photo_id: int
+    name: str
+    source_path: str
+    date: str
+    chosen_by: Literal["you", "file name"]
+    target_path: str | None = None
+    status: Literal["new", "skipped", "written", "failed"]
+    reason: str | None = None
+    output_bytes: int | None = None
+
+
+class FixDatesResult(BaseModel):
+    """What edit_fix_dates returns. With dry_run=true nothing was written."""
+
+    dry_run: bool
+    output_dir: str
+    output_dir_chosen_by_caller: bool
+    planned: int
+    written: int
+    skipped: int
+    failed: int
+    items: list[FixDateItem]
+    items_shown: int
+    notes: list[str] = Field(default_factory=list)

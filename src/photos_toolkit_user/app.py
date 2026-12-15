@@ -30,7 +30,7 @@ from photos_toolkit_mcp_client import PhotosToolkitClient, ToolCallError
 from photos_toolkit_mcp_client.commands import BY_NAME, CommandError, discover, execute, parse_line
 from photos_toolkit_mcp_client.formatting import format_result, strip_thumbnails
 
-from .folders import list_folder
+from .folders import FolderError, list_folder, make_folder
 
 STATIC_DIR = Path(__file__).parent / "static"
 DEFAULT_PORT = 8765
@@ -81,6 +81,11 @@ class RunRequest(BaseModel):
 
 class LineRequest(BaseModel):
     line: str
+
+
+class NewFolder(BaseModel):
+    parent: str
+    name: str
 
 
 class CropUpdate(BaseModel):
@@ -203,6 +208,13 @@ def create_app(port: int = DEFAULT_PORT, extra_allowed_hosts: set[str] | None = 
     @app.get("/api/folders")
     async def folders(path: str = "", files: bool = False):
         return await asyncio.to_thread(list_folder, path, files)
+
+    @app.post("/api/folders/new")
+    async def folders_new(body: NewFolder):
+        try:
+            return await asyncio.to_thread(make_folder, body.parent, body.name)
+        except FolderError as exc:
+            return JSONResponse({"error": str(exc)}, 400)
 
     @app.get("/api/media")
     async def media_summary(path: str, recursive: bool = True):

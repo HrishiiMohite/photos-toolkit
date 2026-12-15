@@ -75,6 +75,20 @@ def _rotate_args(args: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+def _fix_dates_args(args: dict[str, Any]) -> dict[str, Any]:
+    out = _albums_confirm(args)
+    text = out.pop("dates", None)
+    if text:
+        fixes = []
+        for part in str(text).split(","):
+            ident, _, date = part.strip().partition("=")
+            if not ident.isdigit() or not date:
+                raise CommandError(f"--dates must look like 12=2024-01-05T14:30:22,15=2023-12-31 (photo id = date). Got '{part}'.")
+            fixes.append({"photo_id": int(ident), "date": date.strip()})
+        out["dates"] = fixes
+    return out
+
+
 def _status(value: str) -> Callable[[dict[str, Any]], dict[str, Any]]:
     return lambda args: {**args, "status": value}
 
@@ -186,6 +200,20 @@ COMMANDS: tuple[Command, ...] = (
         OUTPUT_DIR,
         Param("yes", "confirm", "flag", help="Write the files (without it only the plan is shown)"),
     ), asks_output_dir="converted", adjust=_rotate_args),
+    Command("dates", "edit_suggest_dates", "Suggest dates for photos that have none (from the file name; read-only).", (
+        Param("folder", "folder", help="Only photos inside this scanned folder"),
+        Param("include-file-time", "include_file_time", "flag", help="Also make weak guesses from the file time"),
+        Param("include-different", "include_different", "flag", help="Also list photos whose file name disagrees with their date"),
+        Param("offset", "offset", "int"),
+        Param("limit", "limit", "int", help="How many to show, 1-200 (default 60)"),
+    )),
+    Command("fix-dates", "edit_fix_dates", "Write dates into NEW copies (plan unless --yes). Use --dates or --use-file-names.", (
+        Param("dates", "dates", help="Photo id = date, for example 12=2024-01-05T14:30:22,15=2023-12-31"),
+        Param("use-file-names", "use_file_names", "flag", help="Use the date in the file name for every photo without a date"),
+        Param("folder", "folder", help="With --use-file-names: only photos inside this scanned folder"),
+        OUTPUT_DIR,
+        Param("yes", "confirm", "flag", help="Write the files (without it only the plan is shown)"),
+    ), asks_output_dir="converted", adjust=_fix_dates_args),
     Command("media", "compress_list_media", "List the photos and videos in a folder with their sizes.", (
         Param("path", "path", positional=True, required=True, help="Full path of a folder (or one file)"),
         Param("no-recursive", "recursive", "noflag", help="Do not look inside sub-folders"),

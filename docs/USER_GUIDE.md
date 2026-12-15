@@ -104,6 +104,18 @@ quality 95 (a very small loss, usually invisible), HEIC photos are saved as JPEG
 In the terminal: `photos-toolkit-client photos` lists photo ids, then
 `photos-toolkit-client rotate --turns 12:90,15:270` (add `--yes` to write) or `rotate --straighten`.
 
+## Fixing dates
+
+Some photos (WhatsApp images, screenshots, scans) have no date in their camera data, so galleries sort them wrongly.
+On the **Fix photos** step, click **Find dates**. The toolkit suggests a date from the file name, for example
+`IMG_20240105_143022.jpg` or `Screenshot_2024-01-05-14-30-22.png` (a name without a time gets 12:00). Tick the dates that are
+right, change any date by typing, click **Preview**, then **Write dates now**. Each result is a new copy; your originals are never
+changed. A JPEG copy is the exact same picture (no new compression), a PNG copy is saved without loss, and the copy's file time is
+set to the date too. HEIC and WEBP cannot be changed this way: convert them to JPEG first. "Also guess from the file time" adds weak guesses
+(unticked by default, because the file time is often the day the file was copied). In the terminal:
+`photos-toolkit-client dates` lists suggestions, then `fix-dates --use-file-names --yes` or `fix-dates --dates 12=2024-01-05T14:30:22 --yes`.
+New files go to the same folder as converted photos (`PHOTOS_TOOLKIT_CONVERTED_DIR`).
+
 ## Compressing photos and videos
 
 On the **Compress** step, add folders or single files, choose Gentle, Balanced or Strong, and click **Estimate**

@@ -105,3 +105,34 @@ def list_folder(path_text: str | None, files: bool = False) -> dict[str, Any]:
             "videos_here": videos_here, "files": media_files[:MAX_FILES], "files_truncated": files_truncated,
             "places": places(), "separator": os.sep, "note": note, "readable": readable,
             "truncated": truncated}
+
+
+class FolderError(Exception):
+    """A new folder could not be made; the message says why in plain words."""
+
+
+_BAD_NAME_CHARS = set('/\\:*?"<>|')
+
+
+def make_folder(parent_text: str, name: str) -> dict[str, Any]:
+    """Create one new, empty folder called `name` inside an existing folder. Returns the listing of the new folder."""
+    parent = Path(os.path.expanduser((parent_text or "").strip()))
+    if not parent.is_absolute() or not parent.is_dir():
+        raise FolderError("Open the folder where the new one should go first.")
+    clean = (name or "").strip()
+    if not clean or clean in {".", ".."}:
+        raise FolderError("Type a name for the new folder.")
+    if len(clean) > 100:
+        raise FolderError("That name is too long (100 characters at most).")
+    if any(c in _BAD_NAME_CHARS or ord(c) < 32 for c in clean) or clean.endswith("."):
+        raise FolderError('A folder name cannot contain / \\ : * ? " < > | or end with a dot.')
+    target = parent / clean
+    try:
+        target.mkdir()
+    except FileExistsError:
+        raise FolderError(f"'{clean}' already exists here.") from None
+    except PermissionError:
+        raise FolderError("You do not have permission to create a folder here.") from None
+    except OSError as exc:
+        raise FolderError(f"Could not create the folder: {exc.strerror or exc}") from None
+    return list_folder(str(target))

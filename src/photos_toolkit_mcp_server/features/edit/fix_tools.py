@@ -11,7 +11,9 @@ from pydantic import Field
 
 from ...core.context import AppContext
 from . import convert, rotate
-from .fix_models import ConvertPhotosResult, ListPhotosResult, PhotoTurn, RotatePhotosResult
+from . import dates as date_fix
+from .fix_models import (ConvertPhotosResult, DateFix, FixDatesResult, ListPhotosResult, PhotoTurn, RotatePhotosResult,
+                         SuggestDatesResult)
 from .service import EditError
 
 
@@ -120,6 +122,80 @@ def register_fix_tools(mcp: MCPServer, ctx: AppContext) -> None:
             result = await asyncio.to_thread(
                 rotate.rotate_photos, ctx, turns, straighten, folder, output_dir, dry_run, confirm, report,
             )
+        except EditError as exc:
+            raise ToolError(str(exc)) from exc
+        await asyncio.sleep(0)
+        return result
+
+    @mcp.tool(
+        name="edit_suggest_dates",
+        description=(
+            "Find scanned photos whose camera data (EXIF) has no date and suggest one. The suggestion comes from "
+            "the file name (for example IMG_20240105_143022.jpg, Screenshot_2024-01-05-14-30-22.png, "
+            "IMG-20240105-WA0001.jpg; a name without a time gets 12:00). include_file_time=true also adds weak "
+            "guesses from the file's own time for photos with nothing in their name. include_different=true also "
+            "lists photos that have a date but whose file name says a different day (more than 1 day apart). "
+            "folder (optional, full path) limits it to one scanned folder; limit is 1-200 (default 60); offset "
+            "starts the page. Read-only: use edit_fix_dates to write approved dates into new copies."
+        ),
+        annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False),
+    )
+    async def edit_suggest_dates(
+        request: Context,
+        folder: str | None = None,
+        include_file_time: bool = False,
+        include_different: bool = False,
+        offset: Annotated[int, Field(ge=0)] = 0,
+        limit: Annotated[int, Field(ge=1, le=200)] = 60,
+    ) -> SuggestDatesResult:
+        """Suggest dates for photos without one."""
+        loop = asyncio.get_running_loop()
+
+        def report(done: int, total: int, message: str) -> None:
+            asyncio.run_coroutine_threadsafe(request.report_progress(done, total, message), loop)
+
+        try:
+            result = await asyncio.to_thread(date_fix.suggest_dates, ctx, folder, include_file_time, include_different,
+                                             offset, limit, report)
+        except (EditError, OSError) as exc:
+            raise ToolError(str(exc)) from exc
+        await asyncio.sleep(0)
+        return result
+
+    @mcp.tool(
+        name="edit_fix_dates",
+        description=(
+            "Write dates into the camera data (EXIF) of NEW copies of photos; the originals are never changed and "
+            "no existing file is overwritten. dates = a list of {photo_id, date} you approved (date like "
+            "'2024-01-05 14:30:22'; ids come from edit_suggest_dates), and/or use_file_names=true, which uses the "
+            "date in the file name for every photo that has no date yet (folder, optional full path, limits it). "
+            "JPEG copies keep the exact same picture (no new compression) and PNG copies are saved without loss; "
+            "HEIC, WEBP and other formats are skipped (convert them to JPEG first). The copy also gets the chosen "
+            "date as its file time. output_dir is the full path of the folder to write into; if omitted, "
+            "PHOTOS_TOOLKIT_CONVERTED_DIR or the toolkit's own 'converted' folder is used. A folder inside a "
+            "scanned photo folder is refused. SAFE BY DEFAULT: dry_run defaults to true and only shows the plan. "
+            "To write files you must pass dry_run=false AND confirm=true."
+        ),
+        annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False),
+    )
+    async def edit_fix_dates(
+        request: Context,
+        dates: list[DateFix] | None = None,
+        use_file_names: bool = False,
+        folder: str | None = None,
+        output_dir: str | None = None,
+        dry_run: bool = True,
+        confirm: bool = False,
+    ) -> FixDatesResult:
+        """Write approved dates into new copies."""
+        loop = asyncio.get_running_loop()
+
+        def report(done: int, total: int, message: str) -> None:
+            asyncio.run_coroutine_threadsafe(request.report_progress(done, total, message), loop)
+
+        try:
+            result = await asyncio.to_thread(date_fix.fix_dates, ctx, dates, use_file_names, folder, output_dir,
+                                             dry_run, confirm, report)
         except EditError as exc:
             raise ToolError(str(exc)) from exc
         await asyncio.sleep(0)

@@ -79,7 +79,44 @@ def test_page_has_browse_for_every_folder_field():
 
 
 def test_no_personal_paths_anywhere():
-    files = list((ROOT / "src").rglob("*.py")) + list((ROOT / "src").rglob("*.html")) + [ROOT / "docs" / "USER_GUIDE.md"]
+    def visible(f: Path) -> bool:  # skip hidden folders such as .ipynb_checkpoints or .venv
+        return not any(part.startswith(".") for part in f.relative_to(ROOT).parts)
+
+    files = [f for f in list((ROOT / "src").rglob("*.py")) + list((ROOT / "src").rglob("*.html")) if visible(f)]
+    files.append(ROOT / "docs" / "USER_GUIDE.md")
+    assert files
     for f in files:
-        text = f.read_text(encoding="utf-8")
-        assert "/Users/" not in text, f
+        assert "/Users/" not in f.read_text(encoding="utf-8"), f
+
+
+# ---- New folder button ----
+
+def _post(web, parent, name):
+    return web.post("/api/folders/new", json={"parent": str(parent), "name": name}, headers={"X-Photos-Toolkit": "1"})
+
+
+def test_new_folder_is_created_and_listed(tmp_path):
+    from fastapi.testclient import TestClient
+    from photos_toolkit_user.app import create_app
+
+    with TestClient(create_app(port=8765, extra_allowed_hosts={"testserver"})) as web:
+        made = _post(web, tmp_path, "  Compressed photos ")
+        assert made.status_code == 200 and made.json()["path"] == str((tmp_path / "Compressed photos").resolve())
+        assert (tmp_path / "Compressed photos").is_dir()
+        again = _post(web, tmp_path, "Compressed photos")
+        assert again.status_code == 400 and "already exists" in again.json()["error"]
+        for bad in ("", "..", "a/b", "a\\b", "what?", "x" * 101, "dots."):
+            assert _post(web, tmp_path, bad).status_code == 400, bad
+        assert _post(web, tmp_path / "missing", "x").status_code == 400
+        assert _post(web, "relative/path", "x").status_code == 400
+        assert not (tmp_path.parent / "b").exists()
+        no_header = web.post("/api/folders/new", json={"parent": str(tmp_path), "name": "z"})
+        assert no_header.status_code == 403 and not (tmp_path / "z").exists()
+
+
+def test_picker_has_the_new_folder_button():
+    from photos_toolkit_user.app import STATIC_DIR
+
+    html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+    for needed in ('id="pickernew"', 'id="pickernewform"', 'id="pickernewname"', "/api/folders/new"):
+        assert needed in html

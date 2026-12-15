@@ -196,6 +196,18 @@
   .folders .go { color: var(--muted); }
   .picker footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 20px; border-top: 1px solid var(--rule); }
 
+  .newfolder { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+  .newfolder input { flex: 1 1 200px; min-width: 0; }
+  .newfolder[hidden] { display: none; }
+
+  /* ---- fix dates ---- */
+  .datelist { list-style: none; margin: 12px 0 0; padding: 0; max-height: 420px; overflow-y: auto; border-top: 1px solid var(--rule); }
+  .datelist li { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(170px, 210px); gap: 4px 12px; align-items: center; padding: 8px 2px; border-bottom: 1px solid var(--rule); }
+  .datelist .nm { overflow-wrap: anywhere; font-weight: 500; }
+  .datelist .why { grid-column: 2 / 4; color: var(--muted); font-size: .82rem; }
+  .datelist .weak .why { color: var(--warn); }
+  .datelist input[type="text"] { font-family: var(--mono); font-size: .86rem; padding: 5px 8px; min-height: 34px; }
+
   /* ---- compress ---- */
   details.opts > summary { cursor: pointer; margin-top: 14px; font-weight: 600; }
   .picks { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
@@ -258,7 +270,7 @@
       <button class="frame" type="button" data-panel="scan" aria-current="page">Read photos<small>Choose a folder</small></button>
       <button class="frame" type="button" data-panel="find">Find duplicates<small>Exact copies and look-alikes</small></button>
       <button class="frame" type="button" data-panel="crop">Crop screenshots<small>Keep just the picture</small></button>
-      <button class="frame" type="button" data-panel="fix">Fix photos<small>Convert and turn</small></button>
+      <button class="frame" type="button" data-panel="fix">Fix photos<small>Convert, turn, dates</small></button>
       <button class="frame" type="button" data-panel="compress">Compress<small>Photos and videos</small></button>
       <button class="frame" type="button" data-panel="out">Albums and reports<small>Sort and export</small></button>
       <button class="frame" type="button" data-panel="adv">Command box<small>Type any command</small></button>
@@ -460,6 +472,39 @@
         <div class="msg info" id="turnhint">Choose photos or tick the box above, then click Preview. Nothing is written yet.</div>
         <pre class="out" id="turnout" aria-live="polite"></pre>
       </div>
+      <div class="sheet">
+        <h2>Fix dates</h2>
+        <p class="sub">For photos with no date in their camera data. The toolkit suggests one from the file name (for example IMG_20240105_143022.jpg). You approve each date, and it is written into a new copy. The picture itself is not changed.</p>
+        <div class="row">
+          <div class="field grow"><label for="datefolder">Folder to look in (optional)</label>
+            <div class="pathbox">
+              <input class="path" id="datefolder" type="text" autocomplete="off" spellcheck="false" placeholder="Leave empty to look at all photos you have read">
+              <button type="button" class="secondary browse" data-for="datefolder" data-title="Choose the folder to look in">Browse…</button>
+            </div>
+            <div class="recents" data-for="datefolder" hidden></div></div>
+        </div>
+        <div class="row">
+          <label class="check"><input id="datefiletime" type="checkbox"> Also guess from the file time (weak: it may be the day the file was copied)</label>
+          <label class="check"><input id="datediff" type="checkbox"> Also show photos whose file name disagrees with their date</label>
+        </div>
+        <div class="row"><button id="datefind">Find dates</button><span class="small" id="datecount" role="status"></span></div>
+        <ul class="datelist" id="datelist" aria-label="Suggested dates"></ul>
+        <div class="row"><button id="datemore" class="secondary" style="display:none">Show more</button></div>
+        <div class="row">
+          <div class="field grow"><label for="datedir">Folder for the new files (optional)</label>
+            <div class="pathbox">
+              <input class="path" id="datedir" type="text" autocomplete="off" spellcheck="false" placeholder="Leave empty to use the toolkit's own folder">
+              <button type="button" class="secondary browse" data-for="datedir" data-title="Choose where the fixed copies go">Browse…</button>
+            </div>
+            <div class="recents" data-for="datedir" hidden></div></div>
+        </div>
+        <div class="row">
+          <button id="dateplan">Preview</button>
+          <button id="datego" class="secondary" disabled>Write dates now</button>
+        </div>
+        <div class="msg info" id="datehint">Click Find dates, tick the ones that are right (change a date if needed), then click Preview.</div>
+        <pre class="out" id="dateout" aria-live="polite"></pre>
+      </div>
     </section>
 
     <!-- ================= Compress ================= -->
@@ -602,7 +647,13 @@
     <div class="picker-body">
       <ul class="places" id="places" aria-label="Places"></ul>
       <div class="picker-main">
-        <div class="where"><button type="button" class="secondary" id="pickerup">Up</button><code id="pickerpath"></code></div>
+        <div class="where"><button type="button" class="secondary" id="pickerup">Up</button><button type="button" class="secondary" id="pickernew">New folder…</button><code id="pickerpath"></code></div>
+        <form class="newfolder" id="pickernewform" hidden>
+          <label for="pickernewname" class="small">Name of the new folder</label>
+          <input id="pickernewname" type="text" autocomplete="off" spellcheck="false" maxlength="100">
+          <button type="submit" id="pickernewgo">Create</button>
+          <button type="button" class="secondary" id="pickernewcancel">Cancel</button>
+        </form>
         <p class="small" id="pickernote" style="margin:8px 0 0" role="status"></p>
         <ul class="folders" id="pickerlist" aria-label="Folders"></ul>
         <ul class="pfiles" id="pickerfiles" aria-label="Photos and videos in this folder" hidden></ul>
@@ -674,11 +725,11 @@ function progressBar(barId, msgId) {
 
 const busyButtons = ["scanbtn", "findbtn", "planbtn", "confirmbtn", "repbtn", "cmdrun", "more",
                      "cropfind", "cropapprove", "cropplan", "cropconfirm", "cropmore", "cvplan", "cvgo", "turnshow", "turnmore", "turnplan", "turngo",
-                     "compaddfolder", "compaddfiles", "comppathadd", "compplan", "compgo"];
+                     "datefind", "datemore", "dateplan", "datego", "compaddfolder", "compaddfiles", "comppathadd", "compplan", "compgo"];
 async function busy(fn) {
   busyButtons.forEach((id) => { $(id).dataset.was = $(id).disabled ? "1" : ""; $(id).disabled = true; });
   try { return await fn(); }
-  finally { busyButtons.forEach((id) => { $(id).disabled = false; }); syncAlbumButtons(); syncCropButtons(); syncFixButtons(); syncTurnButtons(); syncCompressButtons(); }
+  finally { busyButtons.forEach((id) => { $(id).disabled = false; }); syncAlbumButtons(); syncCropButtons(); syncFixButtons(); syncTurnButtons(); syncDateButtons(); syncCompressButtons(); }
 }
 function notice(parent, kind, text) {
   parent.replaceChildren(text ? h("div", { class: "msg " + kind, role: kind === "error" ? "alert" : "status" }, text) : "");
@@ -718,7 +769,7 @@ async function refreshStatus() {
 }
 
 // ---------- folders: remembered ones, and the folder picker ----------
-const PATH_KIND = { folder: "photos", cropfolder: "photos", albumdir: "albums", repdir: "reports", cropdir: "crops", fixfolder: "photos", fixdir: "converted", turnfolder: "photos", turndir: "converted", compdir: "compressed" };
+const PATH_KIND = { folder: "photos", cropfolder: "photos", albumdir: "albums", repdir: "reports", cropdir: "crops", fixfolder: "photos", fixdir: "converted", turnfolder: "photos", turndir: "converted", datefolder: "photos", datedir: "converted", compdir: "compressed" };
 function recentFolders(kind) { const list = store.get("recent." + kind); return Array.isArray(list) ? list : []; }
 function remember(inputId) {
   const value = $(inputId).value.trim();
@@ -773,6 +824,24 @@ async function pickerLoad(path) {
     }));
   } catch (e) { $("pickernote").textContent = e.message; $("pickeruse").disabled = true; }
 }
+function newFolderShow(on) {
+  $("pickernewform").hidden = !on;
+  if (on) { $("pickernewname").value = ""; $("pickernewname").focus(); }
+}
+$("pickernew").addEventListener("click", () => newFolderShow($("pickernewform").hidden));
+$("pickernewcancel").addEventListener("click", () => { newFolderShow(false); $("pickernew").focus(); });
+$("pickernewname").addEventListener("keydown", (ev) => { if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); $("pickernewcancel").click(); } });
+$("pickernewform").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  if (!picker.current) return;
+  try {
+    const d = await api("/api/folders/new", { method: "POST", body: { parent: picker.current.path, name: $("pickernewname").value } });
+    newFolderShow(false);
+    await pickerLoad(d.path);
+    $("pickernote").textContent = "Created the folder '" + $("pickernewname").value.trim() + "' and opened it.";
+  } catch (e) { $("pickernote").textContent = e.message; $("pickernewname").focus(); }
+});
+
 function pickerButton() {
   const n = picker.chosen.size;
   $("pickeruse").disabled = picker.files ? n === 0 : false;
@@ -1082,6 +1151,84 @@ $("turngo").addEventListener("click", () => busy(async () => {
     turn.hasNew = false;
     turn.degrees.clear(); turn.tiles.forEach((_, id) => paintTile(id));
   } catch (e) { $("turnout").textContent = "Error: " + e.message; }
+}));
+
+// ---------- fix photos: fix dates (find, approve each, preview, then confirm) ----------
+const dates = { rows: new Map(), offset: 0, total: 0, plannedKey: null, hasNew: false };
+function dateList() {
+  const parts = [];
+  dates.rows.forEach((row, id) => { if (row.box.checked && row.input.value.trim()) parts.push(id + "=" + row.input.value.trim()); });
+  return parts.join(",");
+}
+function dateArgs() {
+  const args = { dates: dateList() };
+  if ($("datedir").value.trim()) args.output_dir = $("datedir").value.trim();
+  return args;
+}
+const dateKey = () => JSON.stringify(dateArgs());
+function syncDateButtons() {
+  const ready = dates.hasNew && dates.plannedKey === dateKey() && !!dateList();
+  $("datego").disabled = !ready;
+  $("dateplan").disabled = !dateList();
+  $("datehint").textContent = ready
+    ? "This preview matches your choices. 'Write dates now' will write the new copies (your originals stay as they are)."
+    : "Click Find dates, tick the ones that are right (change a date if needed), then click Preview.";
+}
+function addDateRows(list) {
+  const ul = $("datelist");
+  list.forEach((s) => {
+    const weak = s.source === "file time";
+    const box = Object.assign(h("input", { type: "checkbox", "aria-label": "Use the date for " + s.name }), { checked: s.fixable && !weak, disabled: !s.fixable });
+    const input = h("input", { type: "text", value: s.suggested_date, "aria-label": "Date for " + s.name, spellcheck: "false" });
+    input.disabled = !s.fixable;
+    box.addEventListener("change", syncDateButtons); input.addEventListener("input", syncDateButtons);
+    const now = s.current_date ? "Now: " + s.current_date : "Now: no date";
+    ul.append(h("li", { class: weak ? "weak" : "" }, box, h("span", { class: "nm" }, s.name), input,
+      h("span", { class: "why" }, [now, "from the " + s.source, s.problem || s.detail].join(" · "))));
+    dates.rows.set(s.photo_id, { box, input });
+  });
+}
+async function findDates(more) {
+  if (!more) { dates.rows.clear(); dates.offset = 0; $("datelist").replaceChildren(); dates.hasNew = false; }
+  const args = { limit: 100, offset: dates.offset };
+  if ($("datefolder").value.trim()) args.folder = $("datefolder").value.trim();
+  if ($("datefiletime").checked) args.include_file_time = true;
+  if ($("datediff").checked) args.include_different = true;
+  $("datecount").textContent = "Reading dates…";
+  try {
+    const job = await run("dates", args, (j) => { if (j.message) $("datecount").textContent = j.message; });
+    const d = job.data;
+    addDateRows(d.suggestions);
+    dates.offset += d.shown; dates.total = d.total;
+    $("datemore").style.display = dates.offset < d.total ? "" : "none";
+    $("datecount").textContent = d.total
+      ? "Showing " + dates.offset + " of " + d.total + " suggestions. " + d.with_date + " photos already have a date."
+      : "No suggestions. " + d.with_date + " of " + d.scanned + " photos already have a date; the rest have nothing to guess from.";
+  } catch (e) { $("datecount").textContent = "Error: " + e.message; }
+  syncDateButtons();
+}
+$("datefind").addEventListener("click", () => busy(() => findDates(false)));
+$("datemore").addEventListener("click", () => busy(() => findDates(true)));
+["datedir"].forEach((id) => $(id).addEventListener("input", syncDateButtons));
+$("dateplan").addEventListener("click", () => busy(async () => {
+  $("dateout").textContent = "Planning…";
+  try {
+    const job = await run("fix-dates", dateArgs());
+    $("dateout").textContent = job.text;
+    dates.plannedKey = dateKey();
+    dates.hasNew = job.data.items.some((i) => i.status === "new");
+  } catch (e) { $("dateout").textContent = "Error: " + e.message; dates.hasNew = false; }
+}));
+$("datego").addEventListener("click", () => busy(async () => {
+  if (dates.plannedKey !== dateKey()) { syncDateButtons(); return; }
+  if (!window.confirm("Write the dates into new copies now? Your original photos will not be touched.")) return;
+  $("dateout").textContent = "Writing…";
+  try {
+    const job = await run("fix-dates", Object.assign(dateArgs(), { yes: true }), (j) => { if (j.message) $("dateout").textContent = j.message; });
+    $("dateout").textContent = job.text;
+    remember("datefolder"); remember("datedir");
+    dates.hasNew = false;
+  } catch (e) { $("dateout").textContent = "Error: " + e.message; }
 }));
 
 // ---------- report ----------
@@ -1445,6 +1592,7 @@ $("compstop").addEventListener("click", async () => {
   syncAlbumButtons();
   syncCropButtons();
   syncCompressButtons();
+  syncDateButtons();
   showRecents();
   const total = await refreshStatus();
   const wanted = location.hash.slice(1) || store.get("panel");

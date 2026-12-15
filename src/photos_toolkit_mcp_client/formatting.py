@@ -291,6 +291,32 @@ def _rotate(d: dict) -> list[str]:
     return lines
 
 
+def _dates(d: dict) -> list[str]:
+    lines = [f"{d['total']} suggestion(s). {d['scanned']} photo(s) looked at: {d['with_date']} already have a date, "
+             f"{d['without_date']} do not.", ""]
+    for i in d["suggestions"]:
+        now = i["current_date"] or "no date"
+        lines.append(f"  id {i['photo_id']:<6} {i['name']}: {now} -> {i['suggested_date']}  ({i['source']})"
+                     + (f"  [{i['problem']}]" if i.get("problem") else ""))
+    if d["suggestions"]:
+        lines.append("Write them into new copies with: fix-dates --use-file-names --yes   (or --dates 12=2024-01-05T14:30:22 ...)")
+    return lines
+
+
+def _fix_dates(d: dict) -> list[str]:
+    header = (f"PLAN (nothing written yet): {d['planned']} photo(s), folder {d['output_dir']}" if d["dry_run"]
+              else f"Wrote {d['written']} file(s) in {d['output_dir']}. Skipped {d['skipped']}, failed {d['failed']}.")
+    lines = [header, ""]
+    for i in d["items"]:
+        if i["status"] in ("new", "written"):
+            lines.append(f"  {i['status']:<8} id {i['photo_id']:<6} {i['name']}: date {i['date']} ({i['chosen_by']}) ->  {i['target_path']}")
+        else:
+            lines.append(f"  {i['status']:<8} id {i['photo_id']:<6} {i['name']}  ({i['reason']})")
+    if d["dry_run"] and any(i["status"] == "new" for i in d["items"]):
+        lines.append("Run the same command with --yes to write these files.")
+    return lines
+
+
 def _bytes(n: int | float) -> str:
     value = float(n)
     for unit in ("B", "KB", "MB", "GB"):
@@ -364,7 +390,7 @@ FORMATTERS = {
     "groups": _groups, "preview": _preview, "savings": _savings, "suggest-albums": _suggest,
     "create-albums": _create, "report": _report, "find-screenshots": _find_screenshots,
     "proposals": _proposals, "crop-preview": _crop_preview, "update-proposal": _update_proposal, "approve": _update_proposal, "reject": _update_proposal,
-    "undo": _update_proposal, "crop": _crop, "convert": _convert, "media": _media, "stop-compress": _stop, "compress": _compress, "photos": _photos, "rotate": _rotate,
+    "undo": _update_proposal, "crop": _crop, "convert": _convert, "media": _media, "stop-compress": _stop, "compress": _compress, "photos": _photos, "rotate": _rotate, "dates": _dates, "fix-dates": _fix_dates,
     "tools": _tools, "prompts": _prompts, "resources": _resources,
 }
 
