@@ -3,9 +3,12 @@
 The toolkit can score every photo you have read and show the best ones first, with a plain-words reason for each score.
 Photos are only ever **read**: nothing is changed, moved or deleted.
 
-## What the score means (this stage: technical quality)
+## What the score means (this stage: technical quality + composition and colour)
 
-A score from 0 to 100 made of five parts (the percentages are how much each part counts):
+A score from 0 to 100. **Technical quality counts 60%** and **composition and colour 40%**. Each has its own parts
+(the percentages are how much each part counts inside its group).
+
+### Technical quality
 
 | Part | Counts | What it looks at |
 |---|---|---|
@@ -15,8 +18,26 @@ A score from 0 to 100 made of five parts (the percentages are how much each part
 | resolution | 10% | megapixels (log scale; a 12 MP photo is not much worse than a 48 MP one) |
 | contrast | 10% | how much brightness varies across the picture |
 
-It does **not** judge composition, faces, closed eyes or mood yet. Those layers come in later stages
-(composition and colour, then people, then a learned "looks good" score). Treat the list as a shortlist that you finish by eye.
+### Composition and colour (measured without any AI model)
+
+| Part | Counts | What it looks at |
+|---|---|---|
+| subject | 30% | is there one clear thing that stands out from its surroundings (a saliency map: what the eye goes to first) |
+| placement | 25% | is that subject on a third, or centred on purpose, instead of jammed against an edge or corner |
+| horizon | 15% | are the strongest near-level or near-upright lines straight; about 3 degrees of tilt already costs points |
+| colour | 15% | colourful but not garish, no strong colour cast, harmonious hues. Black and white counts as a style, not a fault |
+| balance | 10% | is the visual weight spread across the frame (a subject on a third is allowed to be off-centre) |
+| clutter | 5% | how busy the background is |
+
+### Screenshots and document pages
+
+Screenshots, receipts and photographed pages are rarely "best photos". They are recognised (file name, shape, an
+almost-white page with dark text lines) and **capped at a score of 25**, so they sink to the bottom of the list. The reason
+is shown, for example `screenshot` or `document page`.
+
+It does **not** judge faces, closed eyes or mood yet. Those layers come in later stages (people, then a learned "looks good"
+score), and later stages let you choose a goal (post online or keep memories) that changes the 60/40 mix.
+Treat the list as a shortlist that you finish by eye.
 
 ## How to use it
 

@@ -102,8 +102,9 @@ def test_commands_and_formatting():
     assert BY_NAME["rank"].tool == "rank_analyze_photos" and BY_NAME["explain"].tool == "rank_explain_photo"
     assert BY_NAME["stop-rank"].tool == "rank_stop_job"
     part = {"sharpness": 90, "exposure": 80, "noise": 70, "resolution": 60, "contrast": 50}
+    comp = {"placement": 80, "balance": 70, "subject": 60, "horizon": 100, "colour": 90, "clutter": 95}
     listing = {"order": "best", "total": 1, "measured": 1, "not_measured": 0, "offset": 0, "shown": 1, "notes": ["n1"],
-               "photos": [{"photo_id": 7, "name": "a.jpg", "score": 81.5, "parts": part, "flags": ["soft"]}]}
+               "photos": [{"photo_id": 7, "name": "a.jpg", "score": 81.5, "parts": part, "composition": comp, "flags": ["soft"]}]}
     text = format_result("best", listing)
     assert "  1.  81.5  id 7" in text and "[soft]" in text and "explain ID" in text and text.count("n1") == 1
     assert "Measured 3 photo(s)" in format_result("rank", {"analyzed": 3, "seconds": 0.5, "cached": 1, "failed": 0, "stopped": False, "failures": []})

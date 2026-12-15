@@ -11,7 +11,7 @@ from collections.abc import Sequence
 
 import numpy as np
 
-from .models import TechnicalParts
+from .models import CompositionParts, TechnicalParts
 
 ALGO_VERSION = 1
 WEIGHTS = {"sharpness": 40, "exposure": 25, "noise": 15, "resolution": 10, "contrast": 10}
@@ -132,3 +132,139 @@ def describe(metrics: dict, parts: TechnicalParts) -> tuple[list[str], list[str]
         flags.append("flat")
         reasons.append("Flat, low contrast.")
     return flags, reasons
+
+
+# =====================================================================
+# Layer 2: composition and colour
+# =====================================================================
+
+COMPOSITION_WEIGHTS = {"placement": 25, "balance": 10, "subject": 30, "horizon": 15, "colour": 15, "clutter": 5}
+LAYER_VERSIONS = {"technical": ALGO_VERSION, "composition": 1, "utility": 1}
+# Until goal presets arrive (stage R4) the layers are mixed with fixed shares, and utility pictures are capped.
+LAYER_MIX = {"technical": 60, "composition": 40}
+UTILITY_CAP = 25.0
+WEAK_FOCUS = 0.15              # concentration at or below this: no clear subject, so placement/balance are not judged
+
+
+def _scale(value: float, low: float, high: float) -> float:
+    """0..1: 0 at `low`, 1 at `high`."""
+    return _clamp((value - low) / (high - low), 0.0, 1.0)
+
+
+def _placement(m: dict) -> float:
+    x, y = m["focus_x"], m["focus_y"]
+    powers = [(a, b) for a in (1 / 3, 2 / 3) for b in (1 / 3, 2 / 3)]
+    near_power = 1 - min(math.hypot(x - a, y - b) for a, b in powers) / 0.22
+    near_centre = 1 - math.hypot(x - 0.5, y - 0.5) / 0.18
+    near_line = 0.85 * (1 - min(abs(x - 1 / 3), abs(x - 2 / 3)) / 0.12)
+    fit = _clamp(max(near_power, near_centre, near_line, 0.0), 0.0, 1.0) * 100
+    clear = _scale(m["concentration"], WEAK_FOCUS, 0.55)
+    return 70 + (fit - 70) * clear                      # no clear subject: neutral 70
+
+
+def _balance(m: dict, placement: float) -> float:
+    part = 100 * (1 - _clamp(m["imbalance"] / 0.8, 0.0, 1.0))
+    return max(part, 60.0) if placement >= 85 else part      # a subject on a third is off-centre on purpose
+
+
+def _subject(m: dict) -> float:
+    clear = _scale(m["concentration"], WEAK_FOCUS, 0.55)
+    depth = _scale(math.log2(max(m["separation_ratio"], 1e-3)), 0.0, 2.0)
+    contrast = _scale(m["luminance_contrast"], 0.0, 0.25)
+    return 30 + 70 * (0.5 * clear + 0.3 * depth + 0.2 * contrast)
+
+
+def _horizon(m: dict) -> float:
+    tilt = m["tilt_degrees"]
+    if tilt is None:
+        return 100.0
+    return 100 * (1 - _scale(abs(tilt), 0.6, 4.0))
+
+
+def _is_black_and_white(m: dict) -> bool:
+    return m["sat_mean"] < 0.06
+
+
+def _colour(m: dict) -> float:
+    if _is_black_and_white(m):
+        return 60.0                                       # neutral: a black-and-white photo is a style, not a flaw
+    vivid = 100 * _scale(m["colourfulness"], 10.0, 55.0)
+    if m["sat_mean"] > 0.65:
+        vivid -= 25 * _scale(m["sat_mean"], 0.65, 0.9)
+    harmony = 60.0 if m["harmony"] is None else 100 * _scale(m["harmony"], 0.3, 0.85)
+    penalty = 20 * _scale(m["cast"], 0.3, 0.6) if m["sat_mean"] < 0.3 else 0.0
+    return _clamp(0.5 * harmony + 0.5 * vivid - penalty)
+
+
+def _clutter(m: dict) -> float:
+    return 100 * (1 - _scale(m["background_detail"], 8.0, 30.0))
+
+
+def composition_parts(m: dict) -> CompositionParts:
+    placement = _placement(m)
+    return CompositionParts(placement=round(placement, 1), balance=round(_balance(m, placement), 1),
+                            subject=round(_subject(m), 1), horizon=round(_horizon(m), 1),
+                            colour=round(_colour(m), 1), clutter=round(_clutter(m), 1))
+
+
+def composition_score(parts: CompositionParts) -> float:
+    total = sum(getattr(parts, name) * weight for name, weight in COMPOSITION_WEIGHTS.items())
+    return round(total / sum(COMPOSITION_WEIGHTS.values()), 1)
+
+
+def describe_composition(m: dict, parts: CompositionParts) -> tuple[list[str], list[str]]:
+    flags: list[str] = []
+    reasons: list[str] = []
+    clear = m["concentration"] > 0.30
+    if clear and parts.placement >= 85:
+        reasons.append("The subject is well placed in the frame.")
+    elif clear and parts.placement < 40:
+        flags.append("subject off to the edge")
+        reasons.append("The main subject sits awkwardly near an edge or corner.")
+    if parts.subject >= 70:
+        reasons.append("The subject stands out from the background.")
+    elif parts.subject < 40:
+        reasons.append("No clear subject: nothing stands out from the rest.")
+    if m["tilt_degrees"] is not None and abs(m["tilt_degrees"]) >= 1.5:
+        flags.append("tilted")
+        reasons.append(f"The horizon or main lines are tilted by about {abs(m['tilt_degrees']):.1f} degrees.")
+    elif m["tilt_degrees"] is not None and parts.horizon >= 90:
+        reasons.append("Lines are level.")
+    if _is_black_and_white(m):
+        reasons.append("Black and white (or nearly): colour is not judged.")
+    else:
+        if m["colourfulness"] < 15:
+            flags.append("muted colours")
+            reasons.append("Muted, low-colour picture.")
+        elif parts.colour >= 70:
+            reasons.append("Pleasing, harmonious colour.")
+        if m["cast"] > 0.3 and m["sat_mean"] < 0.3:
+            flags.append("colour cast")
+            reasons.append("A strong colour tint (white balance may be off).")
+        if m["sat_mean"] > 0.7:
+            flags.append("oversaturated")
+            reasons.append("Very strong, possibly oversaturated colour.")
+    if parts.clutter < 35:
+        flags.append("busy background")
+        reasons.append("Busy, cluttered background.")
+    return flags, reasons
+
+
+def combined_score(technical: float, composition: float | None, utility: str | None) -> float:
+    if composition is None:
+        score = technical
+    else:
+        mix = LAYER_MIX
+        score = (technical * mix["technical"] + composition * mix["composition"]) / sum(mix.values())
+    if utility:
+        score = min(score, UTILITY_CAP)
+    return round(score, 1)
+
+
+def describe_utility(utility: dict) -> tuple[list[str], list[str]]:
+    kind = utility.get("kind")
+    if kind == "screenshot":
+        return ["screenshot"], ["A screenshot, not a photo, so it is ranked last."]
+    if kind == "document":
+        return ["document or text"], ["Looks like a document or page of text, not a photo, so it is ranked last."]
+    return [], []

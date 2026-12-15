@@ -44,7 +44,7 @@ def test_analyze_then_rank_orders_good_above_bad(ctx, library):
     assert missing == 0 and [p.name for p in scored][0] == "sharp.jpg"
     by_name = {p.name: p for p in scored}
     assert by_name["sharp.jpg"].score > by_name["blurry.jpg"].score + 10
-    assert by_name["sharp.jpg"].score > by_name["dark.jpg"].score + 8
+    assert by_name["sharp.jpg"].score > by_name["dark.jpg"].score + 5
     assert by_name["sharp.jpg"].score > by_name["small.jpg"].score
     assert "too dark" in by_name["dark.jpg"].flags and any(f.startswith("blurry") for f in by_name["blurry.jpg"].flags)
     assert "very small" in by_name["small.jpg"].flags and by_name["sharp.jpg"].reasons
@@ -66,8 +66,12 @@ def test_second_run_uses_the_cache_and_changed_files_are_measured_again(ctx, lib
 
 def test_new_algorithm_version_is_measured_again(ctx, library, monkeypatch):
     service.analyze_photos(ctx, str(library))
-    monkeypatch.setattr(service.scoring, "ALGO_VERSION", service.scoring.ALGO_VERSION + 1)
+    monkeypatch.setitem(service.scoring.LAYER_VERSIONS, "composition", service.scoring.LAYER_VERSIONS["composition"] + 1)
     assert service.analyze_photos(ctx, str(library)).analyzed == 4
+    # only the composition layer was redone
+    with ctx.db.session() as conn:
+        counts = {r["layer"]: r["n"] for r in conn.execute("SELECT layer, COUNT(*) n FROM photo_quality GROUP BY layer")}
+    assert counts == {"technical": 4, "composition": 4, "utility": 4}
 
 
 def test_unmeasured_photos_are_counted_not_guessed(ctx, library):

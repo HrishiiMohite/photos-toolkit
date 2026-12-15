@@ -24,7 +24,8 @@ def register_tools(mcp: MCPServer, ctx: AppContext) -> None:
     @mcp.tool(
         name="rank_analyze_photos",
         description=(
-            "Measure the technical quality of scanned photos (sharpness, exposure, noise, resolution, contrast) and "
+            "Measure scanned photos: technical quality (sharpness, exposure, noise, resolution, contrast), composition and "
+            "colour (subject, placement, horizon, colour harmony, clutter) and whether it is a screenshot or document page, and "
             "save the measurements, so ranking is instant afterwards. folder (optional, full path) limits it to one "
             "scanned folder; without it every scanned photo is measured. Only photos that are new, changed or measured "
             "with older maths are measured again; force=true measures everything again. Photos are only read, never "
@@ -45,13 +46,14 @@ def register_tools(mcp: MCPServer, ctx: AppContext) -> None:
     @mcp.tool(
         name="rank_list_best_photos",
         description=(
-            "Rank scanned photos by technical quality (score 0-100: sharpness 40%, exposure 25%, noise 15%, resolution "
-            "10%, contrast 10%) and list them with plain-words reasons. order='best' (default) lists the highest first, "
+            "Rank scanned photos (score 0-100: technical quality 60% = sharpness, exposure, noise, resolution, contrast; "
+            "composition and colour 40% = subject, placement, balance, horizon, colour, clutter; screenshots and document "
+            "pages are capped low) and list them with plain-words reasons. order='best' (default) lists the highest first, "
             "'worst' the lowest first (blurry, dark ones to look at). folder (optional, full path) limits it to one "
             "scanned folder. top keeps only the first N after sorting; min_score keeps scores at or above it; limit "
             "(1-200, default 20) and offset page through the list. measure_first (default true) first measures photos "
             "that have no measurement yet (only the app's own cache is written; photos are only read). This is a "
-            "shortlist by technical quality only: it does not judge composition, faces or mood yet."
+            "shortlist: it does not judge faces, expressions or mood yet."
         ),
         annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False),
     )

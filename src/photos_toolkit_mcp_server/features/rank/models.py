@@ -1,7 +1,7 @@
 """Plain data shapes for ranking."""
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -16,12 +16,27 @@ class TechnicalParts(BaseModel):
     contrast: float
 
 
+class CompositionParts(BaseModel):
+    """Each part is 0-100 (higher is better)."""
+
+    placement: float = Field(description="Subject on a thirds point, line or the centre")
+    balance: float = Field(description="Visual weight spread left and right")
+    subject: float = Field(description="The subject stands out (focus, depth of field, contrast)")
+    horizon: float = Field(description="Level horizon and upright lines; 100 when there is none to judge")
+    colour: float = Field(description="Vibrancy, harmony, no colour cast")
+    clutter: float = Field(description="100 = calm background")
+
+
 class ScoredPhoto(BaseModel):
     photo_id: int
     path: str
     name: str
-    score: float = Field(description="0-100, technical layer only for now")
+    score: float = Field(description="0-100: technical 60% + composition 40%; screenshots and documents are capped low")
+    technical_score: float
+    composition_score: float
     parts: TechnicalParts
+    composition: CompositionParts
+    utility: str | None = Field(default=None, description="'screenshot' or 'document' for utility pictures, else null")
     flags: list[str] = Field(default_factory=list, description="Short problems, e.g. 'blurry', 'too dark'")
     reasons: list[str] = Field(default_factory=list, description="Plain-words sentences explaining the score")
     width: int
@@ -63,7 +78,7 @@ class ExplainResult(BaseModel):
     of: int
     folder: str | None = None
     weights: dict[str, int] = Field(description="How much each part counts, in percent")
-    measurements: dict[str, float | None] = Field(description="The raw numbers behind the parts")
+    measurements: dict[str, Any] = Field(description="The raw numbers behind the parts, by layer")
     lines: list[str] = Field(description="The explanation in plain words, ready to print")
     notes: list[str] = Field(default_factory=list)
 

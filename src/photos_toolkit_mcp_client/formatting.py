@@ -328,11 +328,12 @@ def _best(d: dict) -> list[str]:
     lines = [f"{d['total']} photo(s). {word}. ({d['measured']} measured)", ""]
     start = d["offset"] + 1
     for number, p in enumerate(d["photos"], start=start):
-        pt = p["parts"]
+        pt, cp = p["parts"], p["composition"]
         flag = f"   [{', '.join(p['flags'])}]" if p["flags"] else ""
         lines.append(f"{number:>3}. {p['score']:>5.1f}  id {p['photo_id']:<6} {p['name']}  "
                      f"(sharp {pt['sharpness']:.0f}, light {pt['exposure']:.0f}, clean {pt['noise']:.0f}, "
-                     f"size {pt['resolution']:.0f}, contrast {pt['contrast']:.0f}){flag}")
+                     f"size {pt['resolution']:.0f} | subject {cp['subject']:.0f}, placement {cp['placement']:.0f}, "
+                     f"horizon {cp['horizon']:.0f}, colour {cp['colour']:.0f}){flag}")
     if d["photos"]:
         lines.append("Explain one with: explain ID")
     return lines

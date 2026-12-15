@@ -116,16 +116,19 @@ def measure_array(rgb: np.ndarray, width: int, height: int) -> dict[str, float |
     }
 
 
-def measure_file(path: Path) -> dict[str, float | None]:
-    """Read a photo and measure it. Raises ImageReadError when it cannot be read."""
-    register_heif()
-    loaded = load_image(path, max_side=WORK_SIDE)
-    rgb = np.asarray(loaded.image, dtype=np.uint8)
+def measure_loaded(path: Path, loaded, rgb: np.ndarray) -> dict[str, float | None]:
+    """Technical numbers for a photo already read (`loaded` from load_image, `rgb` its pixels as uint8)."""
     if min(rgb.shape[:2]) < 24:
         raise ImageReadError(f"'{safe_text(path.name)}' is too small to measure")
     metrics = measure_array(rgb, loaded.width, loaded.height)
     if loaded.format == "JPEG":
-        metrics["blockiness"] = _native_blockiness(path)
-        if metrics["blockiness"] is not None:
-            metrics["blockiness"] = round(metrics["blockiness"], 3)
+        block = _native_blockiness(path)
+        metrics["blockiness"] = None if block is None else round(block, 3)
     return metrics
+
+
+def measure_file(path: Path) -> dict[str, float | None]:
+    """Read a photo and measure it. Raises ImageReadError when it cannot be read."""
+    register_heif()
+    loaded = load_image(path, max_side=WORK_SIDE)
+    return measure_loaded(path, loaded, np.asarray(loaded.image, dtype=np.uint8))

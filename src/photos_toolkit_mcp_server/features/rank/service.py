@@ -15,11 +15,11 @@ from ...core.imaging import ImageReadError
 from ...core.logging import safe_text
 from ...core.platform import resolve_user_path
 from ..edit.service import _inside, _key
-from . import scoring, technical
+from . import scoring
+from .analysis import LAYERS, measure_layers
 from .models import AnalyzeResult, ExplainResult, ListBestResult, ScoredPhoto
 
 ProgressFn = Callable[[int, int, str], None]
-LAYER = "technical"
 RANK_LOCK = threading.Lock()
 CANCEL = threading.Event()
 MAX_FAILURES_SHOWN = 20
@@ -50,19 +50,26 @@ def _rows(ctx: AppContext, folder: str | None):
     return rows
 
 
-def _cached(ctx: AppContext, ids: list[int]) -> dict[int, dict]:
-    found: dict[int, dict] = {}
+def _cached(ctx: AppContext, ids: list[int]) -> dict[int, dict[str, dict]]:
+    """{photo_id: {layer: {algo, size, mtime, metrics}}} for the saved measurements."""
+    found: dict[int, dict[str, dict]] = {}
     with ctx.db.session() as conn:
         for start in range(0, len(ids), 500):
             chunk = ids[start: start + 500]
             marks = ",".join("?" * len(chunk))
             for r in conn.execute(
-                f"SELECT photo_id, algo_version, file_size, file_mtime_ns, metrics FROM photo_quality "
-                f"WHERE layer = ? AND photo_id IN ({marks})", [LAYER, *chunk]
+                f"SELECT photo_id, layer, algo_version, file_size, file_mtime_ns, metrics FROM photo_quality "
+                f"WHERE photo_id IN ({marks})", chunk
             ):
-                found[r["photo_id"]] = {"algo": r["algo_version"], "size": r["file_size"], "mtime": r["file_mtime_ns"],
-                                        "metrics": json.loads(r["metrics"])}
+                found.setdefault(r["photo_id"], {})[r["layer"]] = {
+                    "algo": r["algo_version"], "size": r["file_size"], "mtime": r["file_mtime_ns"], "metrics": json.loads(r["metrics"])}
     return found
+
+
+def _fresh_layers(row, layers: dict[str, dict]) -> dict[str, dict]:
+    """The saved layers that still match the file and the current maths."""
+    return {name: c for name, c in layers.items()
+            if name in LAYERS and c["algo"] == scoring.LAYER_VERSIONS[name] and c["size"] == row["size"] and c["mtime"] == row["mtime_ns"]}
 
 
 def analyze_photos(ctx: AppContext, folder: str | None = None, force: bool = False,
@@ -80,20 +87,20 @@ def analyze_photos(ctx: AppContext, folder: str | None = None, force: bool = Fal
         cache = _cached(ctx, [r["id"] for r in rows])
         todo, cached = [], 0
         for r in rows:
-            c = cache.get(r["id"])
-            fresh = c and c["algo"] == scoring.ALGO_VERSION and c["size"] == r["size"] and c["mtime"] == r["mtime_ns"]
-            if fresh and not force:
-                cached += 1
+            needed = set(LAYERS) if force else set(LAYERS) - set(_fresh_layers(r, cache.get(r["id"], {})))
+            if needed:
+                todo.append((r, needed))
             else:
-                todo.append(r)
+                cached += 1
         failures: list[str] = []
         analyzed, done = 0, 0
 
-        def work(row):
+        def work(item):
+            row, needed = item
             if CANCEL.is_set():
                 return row, None, "stopped"
             try:
-                return row, technical.measure_file(Path(row["path"])), None
+                return row, measure_layers(Path(row["path"]), needed), None
             except ImageReadError as exc:
                 return row, None, str(exc)
             except Exception as exc:                      # one odd file must not stop the whole run
@@ -102,24 +109,25 @@ def analyze_photos(ctx: AppContext, folder: str | None = None, force: bool = Fal
         stopped = False
         pool_size = max(1, min(workers or (os.cpu_count() or 2), 8))
         with ThreadPoolExecutor(max_workers=pool_size) as pool, ctx.db.session() as conn:
-            for row, metrics, problem in pool.map(work, todo):
+            for row, layers, problem in pool.map(work, todo):
                 done += 1
                 if problem == "stopped":
                     stopped = True
                     continue
                 if progress:
                     progress(done, len(todo), f"Measuring photo {done} of {len(todo)}: {Path(row['path']).name}")
-                if metrics is None:
+                if layers is None:
                     failures.append(f"{Path(row['path']).name}: {problem}")
                     continue
-                conn.execute(
-                    "INSERT INTO photo_quality (photo_id, layer, algo_version, file_size, file_mtime_ns, metrics, analyzed_at) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(photo_id, layer) DO UPDATE SET algo_version = excluded.algo_version, "
-                    "file_size = excluded.file_size, file_mtime_ns = excluded.file_mtime_ns, metrics = excluded.metrics, "
-                    "analyzed_at = excluded.analyzed_at",
-                    (row["id"], LAYER, scoring.ALGO_VERSION, row["size"], row["mtime_ns"], json.dumps(metrics),
-                     datetime.now(timezone.utc).isoformat(timespec="seconds")),
-                )
+                for layer, metrics in layers.items():
+                    conn.execute(
+                        "INSERT INTO photo_quality (photo_id, layer, algo_version, file_size, file_mtime_ns, metrics, analyzed_at) "
+                        "VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(photo_id, layer) DO UPDATE SET algo_version = excluded.algo_version, "
+                        "file_size = excluded.file_size, file_mtime_ns = excluded.file_mtime_ns, metrics = excluded.metrics, "
+                        "analyzed_at = excluded.analyzed_at",
+                        (row["id"], layer, scoring.LAYER_VERSIONS[layer], row["size"], row["mtime_ns"], json.dumps(metrics),
+                         datetime.now(timezone.utc).isoformat(timespec="seconds")),
+                    )
                 analyzed += 1
         notes = []
         if stopped:
@@ -135,20 +143,29 @@ def analyze_photos(ctx: AppContext, folder: str | None = None, force: bool = Fal
 
 
 def _scored(ctx: AppContext, folder: str | None) -> tuple[list[tuple[ScoredPhoto, dict]], int]:
-    """(photo, raw measurements) for every measured photo in scope, best first, and how many have no measurement."""
+    """(photo, raw measurements by layer) for every fully measured photo in scope, best first, and how many are not."""
     rows = _rows(ctx, folder)
     cache = _cached(ctx, [r["id"] for r in rows])
-    usable = [(r, cache[r["id"]]["metrics"]) for r in rows
-              if r["id"] in cache and cache[r["id"]]["algo"] == scoring.ALGO_VERSION
-              and cache[r["id"]]["size"] == r["size"] and cache[r["id"]]["mtime"] == r["mtime_ns"]]
-    population = [m["sharp_top"] for _, m in usable]
+    usable = []
+    for r in rows:
+        fresh = _fresh_layers(r, cache.get(r["id"], {}))
+        if set(LAYERS) <= set(fresh):
+            usable.append((r, {name: fresh[name]["metrics"] for name in LAYERS}))
+    population = [m["technical"]["sharp_top"] for _, m in usable]
     scored: list[tuple[ScoredPhoto, dict]] = []
-    for r, metrics in usable:
-        parts = scoring.technical_parts(metrics, population)
-        flags, reasons = scoring.describe(metrics, parts)
-        scored.append((ScoredPhoto(photo_id=r["id"], path=r["path"], name=Path(r["path"]).name,
-                                   score=scoring.technical_score(parts), parts=parts, flags=flags, reasons=reasons,
-                                   width=int(metrics["width"]), height=int(metrics["height"])), metrics))
+    for r, m in usable:
+        t_parts = scoring.technical_parts(m["technical"], population)
+        c_parts = scoring.composition_parts(m["composition"])
+        t_score, c_score = scoring.technical_score(t_parts), scoring.composition_score(c_parts)
+        flags, reasons = scoring.describe(m["technical"], t_parts)
+        c_flags, c_reasons = scoring.describe_composition(m["composition"], c_parts)
+        u_flags, u_reasons = scoring.describe_utility(m["utility"])
+        scored.append((ScoredPhoto(
+            photo_id=r["id"], path=r["path"], name=Path(r["path"]).name,
+            score=scoring.combined_score(t_score, c_score, m["utility"]["kind"]), technical_score=t_score,
+            composition_score=c_score, parts=t_parts, composition=c_parts, utility=m["utility"]["kind"],
+            flags=[*u_flags, *flags, *c_flags], reasons=[*u_reasons, *reasons, *c_reasons],
+            width=int(m["technical"]["width"]), height=int(m["technical"]["height"])), m))
     scored.sort(key=lambda item: (-item[0].score, item[0].path))
     return scored, len(rows) - len(usable)
 
@@ -220,15 +237,22 @@ def explain_photo(ctx: AppContext, photo_id: int | None = None, path: str | None
             break
     else:
         raise RankError(f"'{safe_text(Path(row['path']).name)}' could not be read, so it has no score.")
-    p = photo.parts
     lines = [f"{photo.name}: score {photo.score:g} out of 100, number {position} of {len(scored)} measured photos"
-             + (f" in {safe_text(folder)}." if folder else "."), ""]
+             + (f" in {safe_text(folder)}." if folder else "."),
+             f"Technical quality {photo.technical_score:g} (counts {scoring.LAYER_MIX['technical']}%), "
+             f"composition and colour {photo.composition_score:g} (counts {scoring.LAYER_MIX['composition']}%)."
+             + (f" Capped because it is a {photo.utility}." if photo.utility else ""), "", "Technical quality"]
     for name, weight in scoring.WEIGHTS.items():
-        value = getattr(p, name)
+        value = getattr(photo.parts, name)
+        lines.append(f"  {name:<11} {value:>5.1f}  [{_bar(value)}]  counts {weight}%")
+    lines.append("Composition and colour")
+    for name, weight in scoring.COMPOSITION_WEIGHTS.items():
+        value = getattr(photo.composition, name)
         lines.append(f"  {name:<11} {value:>5.1f}  [{_bar(value)}]  counts {weight}%")
     lines += ["", *[f"  - {reason}" for reason in photo.reasons]] if photo.reasons else []
-    lines += ["", f"Size {photo.width} x {photo.height} ({metrics['megapixels']:g} megapixels). Edge detail {metrics['sharp_top']:g}, "
-              f"grain {metrics['noise_sigma']:g}, average brightness {metrics['mean']:g} of 255."]
+    tech = metrics["technical"]
+    lines += ["", f"Size {photo.width} x {photo.height} ({tech['megapixels']:g} megapixels). Edge detail {tech['sharp_top']:g}, "
+              f"grain {tech['noise_sigma']:g}, average brightness {tech['mean']:g} of 255."]
     return ExplainResult(photo=photo, rank=position, of=len(scored), folder=folder, weights=dict(scoring.WEIGHTS),
                          measurements=metrics, lines=lines,
                          notes=["Scores are relative: sharpness is compared with the rest of the folder, so the same photo can score "
