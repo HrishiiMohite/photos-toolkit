@@ -7,6 +7,10 @@ An extensible toolkit for photo libraries. The first feature finds **exact dupli
 in any folder of photos or an unzipped Google Takeout export, shows them side by side, and can gather
 them into album folders or a report.
 
+It can also convert formats, turn photos, and **compress photos and videos** into smaller new copies
+(see [docs/COMPRESS.md](docs/COMPRESS.md); videos need ffmpeg).
+It can also **rank photos by quality** to find the best ones (see [docs/RANK.md](docs/RANK.md)).
+
 **Your original photos are never modified, moved or deleted.** The toolkit only reads them. Everything
 it writes (its index, thumbnails, albums, reports) is new files in folders you can see and choose.
 
@@ -76,6 +80,7 @@ slower and gives more candidates to review. Photos scanned before this existed n
 | `library_rehash_photos` | Add rotation fingerprints to photos scanned earlier (needed for the rotation search) |
 | `match_find_groups`, `match_list_groups` | Find and page through groups of matching photos |
 | `match_preview_group`, `match_estimate_savings` | Look at one group with thumbnails; estimate the space involved |
+| `match_check_clip_model` | Check the optional CLIP model setup (see [docs/CLIP.md](docs/CLIP.md)) |
 | `albums_suggest`, `albums_create_local` | Plan album folders; create them (`dry_run` first, then `confirm`) |
 | `reports_export` | Write an HTML, CSV or JSON report |
 | `edit_find_screenshots` | Find phone screenshots and propose crops to their picture (proposals only: nothing is cropped) |
@@ -110,7 +115,9 @@ If you do not, these settings apply:
 | `PHOTOS_TOOLKIT_DATA_DIR` | Everything below, in one folder | system app-data folder |
 | `PHOTOS_TOOLKIT_CACHE_DIR`, `_LOG_DIR` | Thumbnails and models, logs | inside the data folder or system folders |
 | `PHOTOS_TOOLKIT_ALBUMS_DIR` | Default folder for album folders | `<data>/albums` |
+| `PHOTOS_TOOLKIT_BEST_DIR` | Default folder for copies of the best photos | `<data>/best` |
 | `PHOTOS_TOOLKIT_CROPS_DIR` | Default folder for cropped screenshot copies | `<data>/crops` |
+| `PHOTOS_TOOLKIT_CLIP_MODEL` | Full path of the CLIP image model (.onnx) you downloaded | `clip-image.onnx` in the models folder |
 | `PHOTOS_TOOLKIT_REPORTS_DIR` | Default folder for reports | `<data>/reports` |
 | `PHOTOS_TOOLKIT_THUMB_SIZE`, `_BATCH_SIZE`, `_LOG_LEVEL` | Thumbnail size, scan batch size, log detail | 256, 200, INFO |
 | `PHOTOS_TOOLKIT_WEB_PORT` | Port of the web page | 8765 |
@@ -128,7 +135,7 @@ files for photos.
 ## Development
 
 ```bash
-uv sync --extra dev
+uv sync --extra dev --extra clip     # the clip extra lets the CLIP tests run (they are skipped without it)
 uv run pytest -q                      # about a minute; some tests start a real server process
 uv run mcp dev dev_server.py          # the MCP Inspector (needs Node.js)
 ```
@@ -146,5 +153,5 @@ uv run mcp dev dev_server.py          # the MCP Inspector (needs Node.js)
 
 - Photos rotated by changing their pixels are only matched with the rotation search (`find --rotations`).
 - EXIF dates carry no time zone and are treated as UTC.
-- `method=clip` (AI-based matching) is not built yet.
+- `method=clip` (AI-based matching) cannot be used yet: the model setup and `clip-check` are ready (see [docs/CLIP.md](docs/CLIP.md)), the matching itself comes in the next stages.
 - Creating album folders with symbolic links needs Developer Mode on Windows; otherwise copies are made.

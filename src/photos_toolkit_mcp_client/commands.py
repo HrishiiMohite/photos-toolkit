@@ -75,11 +75,36 @@ def _rotate_args(args: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-def _best_args(args: dict[str, Any]) -> dict[str, Any]:
+GOALS = ("post_online", "keep_memories", "technical_only", "custom")
+WEIGHT_HELP = "Own mix instead of a goal, like technical=70,composition=30 (names: technical, composition, cropfit)"
+
+
+def _goal_args(args: dict[str, Any]) -> dict[str, Any]:
     out = dict(args)
+    if isinstance(out.get("goal"), str):
+        out["goal"] = out["goal"].replace("-", "_")
+    text = out.pop("weights", None)
+    if text:
+        weights: dict[str, float] = {}
+        for part in str(text).split(","):
+            name, _, value = part.strip().partition("=")
+            try:
+                weights[name.strip().lower()] = float(value)
+            except ValueError:
+                raise CommandError(f"--weights must look like technical=70,composition=30. Got '{part.strip()}'.") from None
+        out["weights"] = weights
+    return out
+
+
+def _best_args(args: dict[str, Any]) -> dict[str, Any]:
+    out = _goal_args(args)
     if out.get("order") is True:               # the --worst flag
         out["order"] = "worst"
     return out
+
+
+def _copy_best_args(args: dict[str, Any]) -> dict[str, Any]:
+    return _albums_confirm(_goal_args(args))
 
 
 def _fix_dates_args(args: dict[str, Any]) -> dict[str, Any]:
@@ -246,7 +271,7 @@ COMMANDS: tuple[Command, ...] = (
         Param("folder", "folder", positional=True, help="Only photos inside this scanned folder (default: all)"),
         Param("force", "force", "flag", help="Measure everything again"),
     )),
-    Command("best", "rank_list_best_photos", "Rank photos by technical quality, best first (measures first if needed).", (
+    Command("best", "rank_list_best_photos", "Rank photos, best first, for a goal (measures first if needed).", (
         Param("folder", "folder", positional=True, help="Only photos inside this scanned folder (default: all)"),
         Param("worst", "order", "flag", help="Lowest scores first (blurry and dark photos to look at)"),
         Param("top", "top", "int", help="Keep only the first N"),
@@ -254,12 +279,28 @@ COMMANDS: tuple[Command, ...] = (
         Param("offset", "offset", "int"),
         Param("limit", "limit", "int", help="How many to show, 1-200 (default 20)"),
         Param("no-measure", "measure_first", "noflag", help="Do not measure new photos first"),
+        Param("goal", "goal", choices=GOALS, help="What 'best' is for: post_online (default), keep_memories, technical_only"),
+        Param("weights", "weights", help=WEIGHT_HELP),
+        Param("one-per-group", "one_per_group", "flag", help="Only the best photo of each look-alike group (run 'find' first)"),
     ), adjust=_best_args),
+    Command("copy-best", "rank_copy_best_photos", "Copy the best photos into a NEW folder, numbered (plan unless --yes).", (
+        Param("folder", "folder", positional=True, help="Only photos inside this scanned folder (default: all)"),
+        Param("goal", "goal", choices=GOALS, help="What 'best' is for: post_online (default), keep_memories, technical_only"),
+        Param("weights", "weights", help=WEIGHT_HELP),
+        Param("top", "top", "int", help="How many to copy (default 20)"),
+        Param("min-score", "min_score", "float", help="Only scores at or above this (0-100)"),
+        Param("all-photos", "one_per_group", "noflag", help="Do not keep just one photo per look-alike group"),
+        Param("no-measure", "measure_first", "noflag", help="Do not measure new photos first"),
+        OUTPUT_DIR,
+        Param("yes", "confirm", "flag", help="Copy the files (without it only the list is shown)"),
+    ), asks_output_dir="best", adjust=_copy_best_args),
     Command("explain", "rank_explain_photo", "Explain one photo's score (give its id, or --path).", (
         Param("id", "photo_id", "int", positional=True, help="Photo id: the number shown in the lists"),
         Param("path", "path", help="Or the photo's full path"),
         Param("folder", "folder", help="Compare only with photos inside this scanned folder (use the same one as for 'best')"),
-    )),
+        Param("goal", "goal", choices=GOALS, help="Use the same goal as for 'best'"),
+        Param("weights", "weights", help=WEIGHT_HELP),
+    ), adjust=_goal_args),
     Command("stop-rank", "rank_stop_job", "Stop a running rank job (measurements so far are kept)."),
     Command("approve", "edit_update_proposal", "Approve crop proposals by id (or --all-sure). Crops nothing.", (
         Param("ids", "proposal_ids", "ints", positional=True, help="Proposal ids: the number after 'id' in the lists"),

@@ -35,9 +35,35 @@ Screenshots, receipts and photographed pages are rarely "best photos". They are 
 almost-white page with dark text lines) and **capped at a score of 25**, so they sink to the bottom of the list. The reason
 is shown, for example `screenshot` or `document page`.
 
-It does **not** judge faces, closed eyes or mood yet. Those layers come in later stages (people, then a learned "looks good"
-score), and later stages let you choose a goal (post online or keep memories) that changes the 60/40 mix.
-Treat the list as a shortlist that you finish by eye.
+### Crop fit
+
+Social apps show a photo as a 4:5 portrait or a square. **Crop fit** (0-100) checks whether the subject still fits inside
+the better of those two crops. A subject that spreads across a wide picture scores low.
+
+## Goals: what "best" is for
+
+The same measurements serve every goal, so switching goals is instant. A goal only changes how much each group counts:
+
+| Goal | technical | composition | crop fit | Use it for |
+|---|---|---|---|---|
+| `post_online` (default) | 30 | 40 | 10 | photos that look good and crop well for sharing |
+| `keep_memories` | 35 | 25 | - | keeping the sharp, well-exposed photos of an event |
+| `technical_only` | 100 | - | - | finding blurry, dark, noisy photos |
+| `custom` | you choose | | | `--weights technical=70,composition=30,cropfit=0` |
+
+The shares are shown to add up to 100 over what is measured today. People (eyes open, smiles) and a learned "looks good" score
+are planned: they will take their share of these goals when they arrive. Screenshots and documents stay capped low in every goal.
+
+## One best photo per look-alike group
+
+Run `find` (duplicates and similar photos) first, then add `--one-per-group`: each group of look-alikes shows only its
+best photo, with "best of N look-alikes" next to it. If you read new photos after the last `find`, you get a reminder to run it again.
+
+## Copy the best photos
+
+`copy-best` copies the top photos into a **new** folder as numbered copies (`001_name.jpg`, `002_name.jpg` ...), best first.
+Originals are never changed or moved, existing files are never overwritten, and the folder must be outside every folder you
+read. Without `--yes` it only shows the plan.
 
 ## How to use it
 
@@ -49,7 +75,12 @@ photos-toolkit-client best ~/Pictures/trip              # best first (measures f
 photos-toolkit-client best ~/Pictures/trip --top 10
 photos-toolkit-client best ~/Pictures/trip --worst      # blurry, dark photos to look at
 photos-toolkit-client best ~/Pictures/trip --min-score 70
-photos-toolkit-client explain 42 --folder ~/Pictures/trip    # why photo id 42 scored what it did
+photos-toolkit-client best ~/Pictures/trip --goal keep_memories
+photos-toolkit-client best ~/Pictures/trip --weights technical=70,composition=30
+photos-toolkit-client best ~/Pictures/trip --one-per-group      # after: photos-toolkit-client find
+photos-toolkit-client copy-best ~/Pictures/trip --top 10        # shows the plan
+photos-toolkit-client copy-best ~/Pictures/trip --top 10 --yes --output-dir ~/Pictures/best-of-trip
+photos-toolkit-client explain 42 --folder ~/Pictures/trip    # why photo id 42 scored what it did (add --goal to match 'best')
 photos-toolkit-client stop-rank                         # stop a running measurement (what was done is kept)
 ```
 

@@ -1,6 +1,6 @@
 # photos-toolkit
 
-![CI](https://github.com/YOUR-USER/photos-toolkit/actions/workflows/ci.yml/badge.svg)
+![CI](https://github.com/HrishiiMohite/photos-toolkit/actions/workflows/ci.yml/badge.svg)
 
 An extensible toolkit for photo libraries. The first feature finds **exact duplicates** and
 **look-alike photos** (resized, re-compressed, slightly cropped, converted between JPEG/PNG/WEBP/HEIC)
@@ -115,6 +115,7 @@ If you do not, these settings apply:
 | `PHOTOS_TOOLKIT_DATA_DIR` | Everything below, in one folder | system app-data folder |
 | `PHOTOS_TOOLKIT_CACHE_DIR`, `_LOG_DIR` | Thumbnails and models, logs | inside the data folder or system folders |
 | `PHOTOS_TOOLKIT_ALBUMS_DIR` | Default folder for album folders | `<data>/albums` |
+| `PHOTOS_TOOLKIT_BEST_DIR` | Default folder for copies of the best photos | `<data>/best` |
 | `PHOTOS_TOOLKIT_CROPS_DIR` | Default folder for cropped screenshot copies | `<data>/crops` |
 | `PHOTOS_TOOLKIT_CLIP_MODEL` | Full path of the CLIP image model (.onnx) you downloaded | `clip-image.onnx` in the models folder |
 | `PHOTOS_TOOLKIT_REPORTS_DIR` | Default folder for reports | `<data>/reports` |

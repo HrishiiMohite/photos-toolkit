@@ -45,6 +45,7 @@ class Settings:
     crops_dir: Path
     converted_dir: Path
     compressed_dir: Path
+    best_dir: Path
     ffmpeg: Path | None = None          # PHOTOS_TOOLKIT_FFMPEG: full path of ffmpeg, when it is not on the PATH
     clip_model: Path | None = None      # PHOTOS_TOOLKIT_CLIP_MODEL: the CLIP image encoder (.onnx) you downloaded
     thumb_size: int = 256
@@ -88,6 +89,7 @@ class Settings:
             crops_dir=_env_path("CROPS_DIR") or data_dir / "crops",
             converted_dir=_env_path("CONVERTED_DIR") or data_dir / "converted",
             compressed_dir=_env_path("COMPRESSED_DIR") or data_dir / "compressed",
+            best_dir=_env_path("BEST_DIR") or data_dir / "best",
             ffmpeg=_env_path("FFMPEG"),
             clip_model=_env_path("CLIP_MODEL"),
             thumb_size=_env_int("THUMB_SIZE", 256, minimum=32),

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from typing import Any
 
 THUMB_PLACEHOLDER = "[thumbnail omitted]"
@@ -323,19 +324,44 @@ def _rank_analyze(d: dict) -> list[str]:
     return [head, *[f"  {line}" for line in d["failures"]]]
 
 
+def _goal_line(d: dict) -> str:
+    goal = d.get("goal")
+    if not goal:
+        return ""
+    mix = ", ".join(f"{k} {v:g}%" for k, v in goal["mix"].items())
+    return f"Goal: {goal['label']} ({mix})."
+
+
 def _best(d: dict) -> list[str]:
     word = "Lowest scores first" if d["order"] == "worst" else "Best first"
-    lines = [f"{d['total']} photo(s). {word}. ({d['measured']} measured)", ""]
+    group = " One per look-alike group." if d.get("one_per_group") else ""
+    lines = [f"{d['total']} photo(s). {word}.{group} ({d['measured']} measured)", _goal_line(d), ""]
     start = d["offset"] + 1
     for number, p in enumerate(d["photos"], start=start):
         pt, cp = p["parts"], p["composition"]
         flag = f"   [{', '.join(p['flags'])}]" if p["flags"] else ""
+        rivals = f"   (best of {p['group_rivals'] + 1} look-alikes)" if p.get("group_rivals") else ""
         lines.append(f"{number:>3}. {p['score']:>5.1f}  id {p['photo_id']:<6} {p['name']}  "
                      f"(sharp {pt['sharpness']:.0f}, light {pt['exposure']:.0f}, clean {pt['noise']:.0f}, "
                      f"size {pt['resolution']:.0f} | subject {cp['subject']:.0f}, placement {cp['placement']:.0f}, "
-                     f"horizon {cp['horizon']:.0f}, colour {cp['colour']:.0f}){flag}")
+                     f"horizon {cp['horizon']:.0f}, colour {cp['colour']:.0f}){flag}{rivals}")
     if d["photos"]:
         lines.append("Explain one with: explain ID")
+    return lines
+
+
+def _copy_best(d: dict) -> list[str]:
+    if d["dry_run"]:
+        header = f"PLAN (nothing copied yet): {d['selected']} photo(s), {_bytes(d['bytes'])}, into {d['output_dir']}"
+    else:
+        header = f"Copied {d['copied']} photo(s) ({_bytes(d['bytes'])}) into {d['output_dir']}. Failed: {d['failed']}."
+    lines = [header, _goal_line(d), ""]
+    for i in d["items"]:
+        mark = {"planned": "would copy", "copied": "copied", "failed": "FAILED"}[i["status"]]
+        extra = f" ({i['reason']})" if i.get("reason") else ""
+        lines.append(f"  {i['rank']:>3}. {i['score']:>5.1f}  {mark}: {Path(i['source']).name} -> {Path(i['target']).name}{extra}")
+    if d["dry_run"]:
+        lines.append("Copy them for real by adding --yes.")
     return lines
 
 
@@ -416,7 +442,7 @@ FORMATTERS = {
     "groups": _groups, "preview": _preview, "savings": _savings, "suggest-albums": _suggest,
     "create-albums": _create, "report": _report, "find-screenshots": _find_screenshots,
     "proposals": _proposals, "crop-preview": _crop_preview, "update-proposal": _update_proposal, "approve": _update_proposal, "reject": _update_proposal,
-    "undo": _update_proposal, "crop": _crop, "convert": _convert, "media": _media, "stop-compress": _stop, "compress": _compress, "photos": _photos, "rotate": _rotate, "dates": _dates, "rank": _rank_analyze, "best": _best, "explain": _explain, "fix-dates": _fix_dates,
+    "undo": _update_proposal, "crop": _crop, "convert": _convert, "media": _media, "stop-compress": _stop, "compress": _compress, "photos": _photos, "rotate": _rotate, "dates": _dates, "rank": _rank_analyze, "best": _best, "copy-best": _copy_best, "explain": _explain, "fix-dates": _fix_dates,
     "tools": _tools, "prompts": _prompts, "resources": _resources,
 }
 

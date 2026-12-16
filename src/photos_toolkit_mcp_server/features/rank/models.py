@@ -36,11 +36,20 @@ class ScoredPhoto(BaseModel):
     composition_score: float
     parts: TechnicalParts
     composition: CompositionParts
+    crop_fit: float = Field(default=70.0, description="0-100: does the subject survive a 4:5 or square crop")
     utility: str | None = Field(default=None, description="'screenshot' or 'document' for utility pictures, else null")
+    group_id: int | None = Field(default=None, description="Look-alike group (from match) this photo is in, when grouping is used")
+    group_rivals: int = Field(default=0, description="How many look-alikes of this photo it beat (one_per_group)")
     flags: list[str] = Field(default_factory=list, description="Short problems, e.g. 'blurry', 'too dark'")
     reasons: list[str] = Field(default_factory=list, description="Plain-words sentences explaining the score")
     width: int
     height: int
+
+
+class GoalInfo(BaseModel):
+    name: str = Field(description="post_online, keep_memories, technical_only or custom")
+    label: str
+    mix: dict[str, float] = Field(description="How much each group counts, in percent (technical, composition, cropfit)")
 
 
 class AnalyzeResult(BaseModel):
@@ -59,6 +68,8 @@ class ListBestResult(BaseModel):
     """Photos ranked by score. order='best' lists the highest first, 'worst' the lowest first."""
 
     folder: str | None = None
+    goal: GoalInfo | None = None
+    one_per_group: bool = False
     order: Literal["best", "worst"]
     measured: int = Field(description="Photos with a score")
     not_measured: int = Field(description="Photos that could not be measured (unreadable) or were not measured yet")
@@ -74,6 +85,7 @@ class ExplainResult(BaseModel):
     """One photo's score, taken apart."""
 
     photo: ScoredPhoto
+    goal: GoalInfo | None = None
     rank: int = Field(description="Position among the photos in scope, 1 = best")
     of: int
     folder: str | None = None
@@ -86,3 +98,29 @@ class ExplainResult(BaseModel):
 class StopResult(BaseModel):
     running: bool
     message: str
+
+
+class CopiedPhoto(BaseModel):
+    rank: int
+    photo_id: int
+    score: float
+    source: str
+    target: str
+    status: Literal["planned", "copied", "failed"]
+    reason: str | None = None
+
+
+class CopyBestResult(BaseModel):
+    """The best photos copied (never moved) into a new folder. Originals are not touched."""
+
+    dry_run: bool
+    goal: GoalInfo
+    one_per_group: bool
+    output_dir: str
+    chosen_by_caller: bool
+    selected: int
+    copied: int
+    failed: int
+    bytes: int = Field(description="Total size of the files copied or to be copied")
+    items: list[CopiedPhoto]
+    notes: list[str] = Field(default_factory=list)

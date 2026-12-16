@@ -22,7 +22,7 @@ from mcp.client.stdio import stdio_client
 from mcp.shared.exceptions import MCPError
 
 # Tools that can run for a long time get a long limit (seconds); everything else a short one.
-LONG_TOOLS = {"library_scan_folder", "library_rehash_photos", "match_find_groups", "albums_create_local", "reports_export", "edit_find_screenshots", "edit_apply_crops", "edit_convert_photos", "edit_rotate_photos", "edit_suggest_dates", "edit_fix_dates", "compress_media", "rank_analyze_photos", "rank_list_best_photos", "rank_explain_photo"}
+LONG_TOOLS = {"library_scan_folder", "library_rehash_photos", "match_find_groups", "albums_create_local", "reports_export", "edit_find_screenshots", "edit_apply_crops", "edit_convert_photos", "edit_rotate_photos", "edit_suggest_dates", "edit_fix_dates", "compress_media", "rank_analyze_photos", "rank_list_best_photos", "rank_explain_photo", "rank_copy_best_photos"}
 LONG_TIMEOUT = 6 * 3600
 SHORT_TIMEOUT = 300
 

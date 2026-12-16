@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import threading
 import time
 from collections.abc import Callable
@@ -13,11 +14,14 @@ from pathlib import Path
 from ...core.context import AppContext
 from ...core.imaging import ImageReadError
 from ...core.logging import safe_text
-from ...core.platform import resolve_user_path
+from ...core.outputs import OutputDirError, ensure_outside_library, resolve_output_dir
+from ...core.platform import resolve_user_path, to_long_path
 from ..edit.service import _inside, _key
-from . import scoring
+from ..match import store as match_store
+from . import goals, scoring
 from .analysis import LAYERS, measure_layers
-from .models import AnalyzeResult, ExplainResult, ListBestResult, ScoredPhoto
+from .models import (AnalyzeResult, CopiedPhoto, CopyBestResult, ExplainResult, GoalInfo, ListBestResult,
+                     ScoredPhoto)
 
 ProgressFn = Callable[[int, int, str], None]
 RANK_LOCK = threading.Lock()
@@ -142,7 +146,15 @@ def analyze_photos(ctx: AppContext, folder: str | None = None, force: bool = Fal
         RANK_LOCK.release()
 
 
-def _scored(ctx: AppContext, folder: str | None) -> tuple[list[tuple[ScoredPhoto, dict]], int]:
+def _goal(goal: str | None, weights: dict[str, float] | None) -> tuple[goals.Goal, GoalInfo]:
+    try:
+        chosen = goals.resolve_goal(goal, weights)
+    except goals.GoalError as exc:
+        raise RankError(str(exc)) from exc
+    return chosen, GoalInfo(name=chosen.name, label=chosen.label, mix=chosen.mix)
+
+
+def _scored(ctx: AppContext, folder: str | None, goal: goals.Goal | None = None) -> tuple[list[tuple[ScoredPhoto, dict]], int]:
     """(photo, raw measurements by layer) for every fully measured photo in scope, best first, and how many are not."""
     rows = _rows(ctx, folder)
     cache = _cached(ctx, [r["id"] for r in rows])
@@ -151,6 +163,7 @@ def _scored(ctx: AppContext, folder: str | None) -> tuple[list[tuple[ScoredPhoto
         fresh = _fresh_layers(r, cache.get(r["id"], {}))
         if set(LAYERS) <= set(fresh):
             usable.append((r, {name: fresh[name]["metrics"] for name in LAYERS}))
+    goal = goal or goals.resolve_goal()
     population = [m["technical"]["sharp_top"] for _, m in usable]
     scored: list[tuple[ScoredPhoto, dict]] = []
     for r, m in usable:
@@ -160,42 +173,97 @@ def _scored(ctx: AppContext, folder: str | None) -> tuple[list[tuple[ScoredPhoto
         flags, reasons = scoring.describe(m["technical"], t_parts)
         c_flags, c_reasons = scoring.describe_composition(m["composition"], c_parts)
         u_flags, u_reasons = scoring.describe_utility(m["utility"])
+        width, height = int(m["technical"]["width"]), int(m["technical"]["height"])
+        fit = scoring.crop_fit(m["composition"], width, height)
         scored.append((ScoredPhoto(
             photo_id=r["id"], path=r["path"], name=Path(r["path"]).name,
-            score=scoring.combined_score(t_score, c_score, m["utility"]["kind"]), technical_score=t_score,
-            composition_score=c_score, parts=t_parts, composition=c_parts, utility=m["utility"]["kind"],
+            score=scoring.combined_score(t_score, c_score, m["utility"]["kind"], goal.mix, fit), technical_score=t_score,
+            composition_score=c_score, crop_fit=fit, parts=t_parts, composition=c_parts, utility=m["utility"]["kind"],
             flags=[*u_flags, *flags, *c_flags], reasons=[*u_reasons, *reasons, *c_reasons],
-            width=int(m["technical"]["width"]), height=int(m["technical"]["height"])), m))
+            width=width, height=height), m))
     scored.sort(key=lambda item: (-item[0].score, item[0].path))
     return scored, len(rows) - len(usable)
 
 
-def score_photos(ctx: AppContext, folder: str | None = None) -> tuple[list[ScoredPhoto], int]:
+def score_photos(ctx: AppContext, folder: str | None = None, goal: str | None = None,
+                 weights: dict[str, float] | None = None) -> tuple[list[ScoredPhoto], int]:
     """Scores for every measured photo in scope, best first, and how many photos still have no measurement.
 
     Sharpness is also compared with the other photos in the folder when there are enough of them.
     """
-    scored, missing = _scored(ctx, folder)
+    scored, missing = _scored(ctx, folder, _goal(goal, weights)[0])
     return [photo for photo, _ in scored], missing
 
 
-def best_photos(ctx: AppContext, folder: str | None = None, order: str = "best", top: int | None = None,
-                min_score: float | None = None, offset: int = 0, limit: int = 20, measure_first: bool = True,
-                progress: ProgressFn | None = None) -> ListBestResult:
+def _collapse_groups(ctx: AppContext, photos: list[ScoredPhoto], strict: bool = True) -> tuple[list[ScoredPhoto], int, list[str]]:
+    """Keep only the best photo of each look-alike group (groups come from the last match run).
+
+    `photos` must be best first. Returns (photos, how many were hidden, notes). Without a match run, strict=True
+    raises and strict=False keeps every photo and says so.
+    """
+    with ctx.db.session() as conn:
+        run = match_store.latest_run(conn)
+        if run is None and not strict:
+            return photos, 0, ["No look-alike search has been run yet, so every photo is considered. Run find first to keep only "
+                               "one photo per group."]
+        if run is None:
+            raise RankError("one_per_group needs the look-alike groups. Find duplicates and similar photos first "
+                            "(the find command), then try again.")
+        stale = match_store.is_stale(conn, run)
+        group_of: dict[int, int] = {}
+        for r in conn.execute("SELECT m.photo_id, m.group_id FROM match_members m JOIN match_groups g ON g.id = m.group_id "
+                              "WHERE g.run_id = ? ORDER BY m.group_id", (run["id"],)):
+            group_of.setdefault(r["photo_id"], r["group_id"])
+    winners: dict[int, ScoredPhoto] = {}
+    kept: list[ScoredPhoto] = []
+    hidden = 0
+    for photo in photos:
+        gid = group_of.get(photo.photo_id)
+        if gid is None:
+            kept.append(photo)
+        elif gid in winners:
+            winners[gid].group_rivals += 1
+            hidden += 1
+        else:
+            photo.group_id = gid
+            winners[gid] = photo
+            kept.append(photo)
+    notes = [f"{hidden} look-alike photo(s) are hidden because a better one from the same group is listed."] if hidden else []
+    if stale:
+        notes.append("Photos were read after the last look-alike search, so the groups may be out of date. Run find again to refresh them.")
+    return kept, hidden, notes
+
+
+def _ranked(ctx: AppContext, folder: str | None, order: str, top: int | None, min_score: float | None,
+            measure_first: bool, goal: goals.Goal, one_per_group: bool, progress: ProgressFn | None, strict: bool = True):
+    """(selected photos in listing order, measured count, missing count, analysis, notes)."""
     analysis = analyze_photos(ctx, folder, progress=progress) if measure_first else None
     if analysis and analysis.stopped:
         raise RankError("Stopped before every photo was measured. Photos measured so far are saved; run it again to continue.")
-    scored, missing = _scored(ctx, folder)
+    scored, missing = _scored(ctx, folder, goal)
     photos = [photo for photo, _ in scored]
     measured = len(photos)
+    notes: list[str] = []
+    if one_per_group:
+        photos, _, group_notes = _collapse_groups(ctx, photos, strict)
+        notes += group_notes
     if min_score is not None:
         photos = [p for p in photos if p.score >= min_score]
     if order == "worst":
         photos = photos[::-1]
     if top is not None:
         photos = photos[:top]
+    return photos, measured, missing, analysis, notes
+
+
+def best_photos(ctx: AppContext, folder: str | None = None, order: str = "best", top: int | None = None,
+                min_score: float | None = None, offset: int = 0, limit: int = 20, measure_first: bool = True,
+                progress: ProgressFn | None = None, goal: str | None = None, weights: dict[str, float] | None = None,
+                one_per_group: bool = False) -> ListBestResult:
+    chosen, info = _goal(goal, weights)
+    photos, measured, missing, analysis, notes = _ranked(ctx, folder, order, top, min_score, measure_first, chosen,
+                                                         one_per_group, progress)
     page = photos[offset: offset + limit]
-    notes = []
     if missing and not measure_first:
         notes.append(f"{missing} photo(s) have no score yet. Run the rank command (or leave measuring on) first.")
     elif missing:
@@ -204,8 +272,88 @@ def best_photos(ctx: AppContext, folder: str | None = None, order: str = "best",
         notes.append(f"Showing {offset + 1}-{offset + len(page)} of {len(photos)}. Use offset={offset + len(page)} for the next page.")
     if measured and measured < scoring.RELATIVE_MIN_PHOTOS:
         notes.append(f"Only {measured} photos: sharpness is judged on its own, not against the rest of the folder.")
-    return ListBestResult(folder=folder, order=order, measured=measured, not_measured=missing, total=len(photos),
-                          offset=offset, shown=len(page), photos=page, analysis=analysis, notes=notes)
+    return ListBestResult(folder=folder, goal=info, one_per_group=one_per_group, order=order, measured=measured,
+                          not_measured=missing, total=len(photos), offset=offset, shown=len(page), photos=page,
+                          analysis=analysis, notes=notes)
+
+
+def _copy_name(rank: int, name: str, taken: set[str], out: Path) -> str:
+    stem, dot, ext = name.rpartition(".")
+    stem, ext = (stem, "." + ext) if dot else (name, "")
+    candidate, n = f"{rank:03d}_{name}", 2
+    while candidate.casefold() in taken or os.path.lexists(to_long_path(out / candidate)):
+        candidate = f"{rank:03d}_{stem} ({n}){ext}"
+        n += 1
+    taken.add(candidate.casefold())
+    return candidate
+
+
+def copy_best_photos(ctx: AppContext, folder: str | None = None, goal: str | None = None,
+                     weights: dict[str, float] | None = None, top: int = 20, min_score: float | None = None,
+                     one_per_group: bool = True, output_dir: str | None = None, dry_run: bool = True,
+                     confirm: bool = False, measure_first: bool = True, progress: ProgressFn | None = None) -> CopyBestResult:
+    """Copy the best photos into a NEW folder as numbered copies (001_name.jpg ...). Originals are never changed."""
+    if not dry_run and not confirm:
+        raise RankError("Copying needs both dry_run=false AND confirm=true. Run with dry_run=true first to see the list, "
+                        "then repeat with dry_run=false and confirm=true.")
+    chosen, info = _goal(goal, weights)
+    try:
+        out, chosen_by_caller = resolve_output_dir(output_dir, ctx.settings.best_dir)
+        with ctx.db.session() as conn:
+            ensure_outside_library(conn, out)
+    except OutputDirError as exc:
+        raise RankError(str(exc)) from exc
+    notes: list[str] = []
+    photos, _, missing, _, group_notes = _ranked(ctx, folder, "best", top, min_score, measure_first, chosen, one_per_group, progress, strict=False)
+    notes += group_notes
+    if missing:
+        notes.append(f"{missing} photo(s) could not be read and are not considered.")
+    if not photos:
+        raise RankError("No photo matches. Lower min_score, or measure the photos first.")
+    taken: set[str] = set()
+    items: list[CopiedPhoto] = []
+    total_bytes = 0
+    for rank, photo in enumerate(photos, start=1):
+        target = out / _copy_name(rank, photo.name, taken, out)
+        try:
+            size = os.stat(to_long_path(Path(photo.path))).st_size
+        except OSError as exc:
+            items.append(CopiedPhoto(rank=rank, photo_id=photo.photo_id, score=photo.score, source=photo.path, target=str(target),
+                                     status="failed", reason=f"cannot read the original: {safe_text(exc)}"))
+            continue
+        items.append(CopiedPhoto(rank=rank, photo_id=photo.photo_id, score=photo.score, source=photo.path, target=str(target),
+                                 status="planned"))
+        total_bytes += size
+    if not dry_run:
+        try:
+            out.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            raise RankError(f"Cannot create the folder {out}: {safe_text(exc)}") from exc
+        total_bytes = 0
+        for item in items:
+            if item.status != "planned":
+                continue
+            target, temp = Path(item.target), Path(item.target).with_name("." + Path(item.target).name + ".part")
+            try:
+                shutil.copy2(to_long_path(Path(item.source)), to_long_path(temp))
+                if os.path.lexists(to_long_path(target)):
+                    raise FileExistsError(str(target))
+                os.replace(to_long_path(temp), to_long_path(target))
+                item.status = "copied"
+                total_bytes += os.stat(to_long_path(target)).st_size
+            except Exception as exc:
+                item.status, item.reason = "failed", safe_text(exc)
+                try:
+                    os.remove(to_long_path(temp))
+                except OSError:
+                    pass
+    copied = sum(1 for i in items if i.status == "copied")
+    failed = sum(1 for i in items if i.status == "failed")
+    if dry_run:
+        notes.append("Nothing was copied. Repeat with dry_run=false and confirm=true to copy. Originals are never changed or moved.")
+    return CopyBestResult(dry_run=dry_run, goal=info, one_per_group=one_per_group, output_dir=str(out),
+                          chosen_by_caller=chosen_by_caller, selected=len(items), copied=copied, failed=failed,
+                          bytes=total_bytes, items=items, notes=notes)
 
 
 def _bar(value: float) -> str:
@@ -214,7 +362,8 @@ def _bar(value: float) -> str:
 
 
 def explain_photo(ctx: AppContext, photo_id: int | None = None, path: str | None = None, folder: str | None = None,
-                  progress: ProgressFn | None = None) -> ExplainResult:
+                  progress: ProgressFn | None = None, goal: str | None = None,
+                  weights: dict[str, float] | None = None) -> ExplainResult:
     if photo_id is None and not path:
         raise RankError("Say which photo: give photo_id (the number shown in lists) or path (its full path).")
     everything = _rows(ctx, None)
@@ -225,13 +374,14 @@ def explain_photo(ctx: AppContext, photo_id: int | None = None, path: str | None
         match = [r for r in everything if _key(r["path"]) == key]
     if not match:
         raise RankError(f"That photo is not in the index. Read its folder first, then use rank or best to see valid ids.")
+    chosen, info = _goal(goal, weights)
     row = match[0]
     scope_rows = {r["id"] for r in _rows(ctx, folder)} if folder else None
     if scope_rows is not None and row["id"] not in scope_rows:
         raise RankError("That photo is not inside the folder you gave for comparison.")
     analyze_photos(ctx, folder, progress=progress, only_ids={row["id"]})
     # Score against the others measured in scope; measure none of them here (use rank / best for that).
-    scored, _ = _scored(ctx, folder)
+    scored, _ = _scored(ctx, folder, chosen)
     for position, (photo, metrics) in enumerate(scored, start=1):
         if photo.photo_id == row["id"]:
             break
@@ -239,8 +389,9 @@ def explain_photo(ctx: AppContext, photo_id: int | None = None, path: str | None
         raise RankError(f"'{safe_text(Path(row['path']).name)}' could not be read, so it has no score.")
     lines = [f"{photo.name}: score {photo.score:g} out of 100, number {position} of {len(scored)} measured photos"
              + (f" in {safe_text(folder)}." if folder else "."),
-             f"Technical quality {photo.technical_score:g} (counts {scoring.LAYER_MIX['technical']}%), "
-             f"composition and colour {photo.composition_score:g} (counts {scoring.LAYER_MIX['composition']}%)."
+             f"Goal: {chosen.label}. Technical quality {photo.technical_score:g} (counts {chosen.mix.get('technical', 0):g}%), "
+             f"composition and colour {photo.composition_score:g} (counts {chosen.mix.get('composition', 0):g}%), "
+             f"crop fit {photo.crop_fit:g} (counts {chosen.mix.get('cropfit', 0):g}%)."
              + (f" Capped because it is a {photo.utility}." if photo.utility else ""), "", "Technical quality"]
     for name, weight in scoring.WEIGHTS.items():
         value = getattr(photo.parts, name)
@@ -253,7 +404,7 @@ def explain_photo(ctx: AppContext, photo_id: int | None = None, path: str | None
     tech = metrics["technical"]
     lines += ["", f"Size {photo.width} x {photo.height} ({tech['megapixels']:g} megapixels). Edge detail {tech['sharp_top']:g}, "
               f"grain {tech['noise_sigma']:g}, average brightness {tech['mean']:g} of 255."]
-    return ExplainResult(photo=photo, rank=position, of=len(scored), folder=folder, weights=dict(scoring.WEIGHTS),
+    return ExplainResult(photo=photo, goal=info, rank=position, of=len(scored), folder=folder, weights=dict(scoring.WEIGHTS),
                          measurements=metrics, lines=lines,
                          notes=["Scores are relative: sharpness is compared with the rest of the folder, so the same photo can score "
                                 "differently next to other photos."] if len(scored) >= scoring.RELATIVE_MIN_PHOTOS else [])

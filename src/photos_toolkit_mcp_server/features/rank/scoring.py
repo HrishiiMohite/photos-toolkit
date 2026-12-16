@@ -250,12 +250,39 @@ def describe_composition(m: dict, parts: CompositionParts) -> tuple[list[str], l
     return flags, reasons
 
 
-def combined_score(technical: float, composition: float | None, utility: str | None) -> float:
-    if composition is None:
-        score = technical
+CROP_SHAPES = (0.8, 1.0)       # 4:5 portrait and square: the shapes social apps show
+
+
+def _window_share(box: list[float], picture_aspect: float, shape: float) -> float:
+    """How much of the subject box stays inside the best crop of the given shape (0..1)."""
+    if picture_aspect >= shape:
+        win_w, win_h = shape / picture_aspect, 1.0
     else:
-        mix = LAYER_MIX
-        score = (technical * mix["technical"] + composition * mix["composition"]) / sum(mix.values())
+        win_w, win_h = 1.0, picture_aspect / shape
+    x0, y0, x1, y1 = box
+    left = _clamp((x0 + x1) / 2 - win_w / 2, 0.0, 1.0 - win_w)
+    top = _clamp((y0 + y1) / 2 - win_h / 2, 0.0, 1.0 - win_h)
+    inside_w = max(0.0, min(x1, left + win_w) - max(x0, left))
+    inside_h = max(0.0, min(y1, top + win_h) - max(y0, top))
+    area = max((x1 - x0) * (y1 - y0), 1e-9)
+    return inside_w * inside_h / area
+
+
+def crop_fit(m: dict, width: int, height: int) -> float:
+    """0-100: does the subject survive a 4:5 or square crop (the better of the two). 70 when there is no clear subject."""
+    if m["concentration"] <= WEAK_FOCUS or not m.get("subject_box"):
+        return 70.0
+    aspect = width / max(height, 1)
+    return round(100 * max(_window_share(m["subject_box"], aspect, shape) for shape in CROP_SHAPES), 1)
+
+
+def combined_score(technical: float, composition: float | None, utility: str | None,
+                   mix: dict[str, float] | None = None, cropfit: float | None = None) -> float:
+    """Mix the groups with the goal's shares (default: technical 60, composition 40); utility pictures are capped."""
+    mix = mix or LAYER_MIX
+    values = {"technical": technical, "composition": composition, "cropfit": cropfit}
+    used = {k: w for k, w in mix.items() if w > 0 and values.get(k) is not None}
+    score = sum(values[k] * w for k, w in used.items()) / sum(used.values()) if used else technical
     if utility:
         score = min(score, UTILITY_CAP)
     return round(score, 1)

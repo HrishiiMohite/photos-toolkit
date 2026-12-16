@@ -44,7 +44,10 @@ def test_analyze_then_rank_orders_good_above_bad(ctx, library):
     assert missing == 0 and [p.name for p in scored][0] == "sharp.jpg"
     by_name = {p.name: p for p in scored}
     assert by_name["sharp.jpg"].score > by_name["blurry.jpg"].score + 10
-    assert by_name["sharp.jpg"].score > by_name["dark.jpg"].score + 5
+    assert by_name["sharp.jpg"].score > by_name["dark.jpg"].score + 2
+    technical, _ = service.score_photos(ctx, str(library), goal="technical_only")
+    by_tech = {p.name: p for p in technical}
+    assert by_tech["sharp.jpg"].score > by_tech["dark.jpg"].score + 8
     assert by_name["sharp.jpg"].score > by_name["small.jpg"].score
     assert "too dark" in by_name["dark.jpg"].flags and any(f.startswith("blurry") for f in by_name["blurry.jpg"].flags)
     assert "very small" in by_name["small.jpg"].flags and by_name["sharp.jpg"].reasons
@@ -123,3 +126,26 @@ def test_only_one_analysis_at_a_time(ctx, library):
     finally:
         service.RANK_LOCK.release()
         service.CANCEL.clear()
+
+
+def test_goals_change_the_order_inputs_not_the_measurements(ctx, library):
+    service.analyze_photos(ctx, str(library))
+    post, _ = service.score_photos(ctx, str(library), goal="post_online")
+    keep, _ = service.score_photos(ctx, str(library), goal="keep_memories")
+    custom, _ = service.score_photos(ctx, str(library), weights={"technical": 1, "composition": 0})
+    only, _ = service.score_photos(ctx, str(library), goal="technical_only")
+    assert {p.name: p.score for p in custom} == {p.name: p.score for p in only}
+    assert {p.name: p.score for p in post} != {p.name: p.score for p in keep}
+    with ctx.db.session() as conn:                     # one set of measurements serves every goal
+        assert conn.execute("SELECT COUNT(*) FROM photo_quality").fetchone()[0] == 12
+
+
+def test_bad_goals_are_explained(ctx, library):
+    with pytest.raises(RankError, match="Unknown goal"):
+        service.score_photos(ctx, str(library), goal="viral")
+    with pytest.raises(RankError, match="needs weights"):
+        service.score_photos(ctx, str(library), goal="custom")
+    with pytest.raises(RankError, match="Unknown weight"):
+        service.score_photos(ctx, str(library), weights={"vibes": 3})
+    with pytest.raises(RankError, match="negative"):
+        service.score_photos(ctx, str(library), weights={"technical": 0})
