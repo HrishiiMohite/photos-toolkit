@@ -40,19 +40,25 @@ is shown, for example `screenshot` or `document page`.
 Social apps show a photo as a 4:5 portrait or a square. **Crop fit** (0-100) checks whether the subject still fits inside
 the better of those two crops. A subject that spreads across a wide picture scores low.
 
+## People (optional)
+
+With the optional face model, **people** are judged too: eyes open, smiles, faces not cut off by the edge. See
+[PEOPLE.md](PEOPLE.md) for setup. Without the model, ranking works as before.
+
 ## Goals: what "best" is for
 
 The same measurements serve every goal, so switching goals is instant. A goal only changes how much each group counts:
 
-| Goal | technical | composition | crop fit | Use it for |
-|---|---|---|---|---|
-| `post_online` (default) | 30 | 40 | 10 | photos that look good and crop well for sharing |
-| `keep_memories` | 35 | 25 | - | keeping the sharp, well-exposed photos of an event |
-| `technical_only` | 100 | - | - | finding blurry, dark, noisy photos |
-| `custom` | you choose | | | `--weights technical=70,composition=30,cropfit=0` |
+| Goal | technical | composition | crop fit | people | Use it for |
+|---|---|---|---|---|---|
+| `post_online` (default) | 30 | 40 | 10 | 20 | photos that look good and crop well for sharing |
+| `keep_memories` | 35 | 25 | - | 40 | keeping the good photos of an event, with everyone's eyes open |
+| `technical_only` | 100 | - | - | - | finding blurry, dark, noisy photos |
+| `custom` | you choose | | | | `--weights technical=70,composition=30,cropfit=0,people=0` |
 
-The shares are shown to add up to 100 over what is measured today. People (eyes open, smiles) and a learned "looks good" score
-are planned: they will take their share of these goals when they arrive. Screenshots and documents stay capped low in every goal.
+A group that cannot be measured for a photo (no face model, or nobody in the picture) is left out for that photo, and the other
+shares are spread over what is measured. A learned "looks good" score is planned and will take part of the composition share.
+Screenshots and documents stay capped low in every goal.
 
 ## One best photo per look-alike group
 
@@ -64,6 +70,35 @@ best photo, with "best of N look-alikes" next to it. If you read new photos afte
 `copy-best` copies the top photos into a **new** folder as numbered copies (`001_name.jpg`, `002_name.jpg` ...), best first.
 Originals are never changed or moved, existing files are never overwritten, and the folder must be outside every folder you
 read. Without `--yes` it only shows the plan.
+
+## Videos
+
+Videos are ranked straight from folders or files on this computer. They do not need to be read into the photo index first.
+It needs **ffmpeg** (the same one used for compressing videos). Nothing is written next to your videos.
+
+For each video the toolkit takes up to 8 pictures spread over the clip and judges them like photos (technical quality,
+composition, crop fit, mixed by your goal). The video's score is the average of its **better half** of frames, so one blurry
+moment does not sink a good clip. Then points come off for:
+
+- **camera shake** (up to 30 points): the picture is tracked over two short stretches, and only jitter counts. A smooth pan or a
+  slow walk is not penalised.
+- **very short** clips (under 2 seconds)
+- **black or very dark stretches**
+
+Each result also shows the **best moment** (the best-looking frame), and `copy-best-videos --what frames` saves that frame as a
+full-size JPEG, so a good clip also gives you a good still picture.
+
+```bash
+photos-toolkit-client rank-videos ~/Movies/trip                     # measure (saved, so the next run is instant)
+photos-toolkit-client best-videos ~/Movies/trip --goal keep_memories
+photos-toolkit-client best-videos ~/Movies/trip --worst --top 5     # the weakest clips, to review or delete yourself
+photos-toolkit-client copy-best-videos ~/Movies/trip --top 3 --what both            # shows the plan
+photos-toolkit-client copy-best-videos ~/Movies/trip --top 3 --what both --yes --output-dir ~/Movies/best-of-trip
+```
+
+The output folder must be outside the folders you are ranking. Results are kept by file path, so moving a video measures it again.
+HDR videos are measured from the standard-range picture ffmpeg makes, so their colours look flatter than on a phone.
+People (faces) are not judged in videos yet.
 
 ## How to use it
 

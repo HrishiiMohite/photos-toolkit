@@ -340,11 +340,12 @@ def _best(d: dict) -> list[str]:
     for number, p in enumerate(d["photos"], start=start):
         pt, cp = p["parts"], p["composition"]
         flag = f"   [{', '.join(p['flags'])}]" if p["flags"] else ""
+        people = f", people {p['people_score']:.0f}" if p.get("people_score") is not None else ""
         rivals = f"   (best of {p['group_rivals'] + 1} look-alikes)" if p.get("group_rivals") else ""
         lines.append(f"{number:>3}. {p['score']:>5.1f}  id {p['photo_id']:<6} {p['name']}  "
                      f"(sharp {pt['sharpness']:.0f}, light {pt['exposure']:.0f}, clean {pt['noise']:.0f}, "
                      f"size {pt['resolution']:.0f} | subject {cp['subject']:.0f}, placement {cp['placement']:.0f}, "
-                     f"horizon {cp['horizon']:.0f}, colour {cp['colour']:.0f}){flag}{rivals}")
+                     f"horizon {cp['horizon']:.0f}, colour {cp['colour']:.0f}{people}){flag}{rivals}")
     if d["photos"]:
         lines.append("Explain one with: explain ID")
     return lines
@@ -360,6 +361,53 @@ def _copy_best(d: dict) -> list[str]:
         mark = {"planned": "would copy", "copied": "copied", "failed": "FAILED"}[i["status"]]
         extra = f" ({i['reason']})" if i.get("reason") else ""
         lines.append(f"  {i['rank']:>3}. {i['score']:>5.1f}  {mark}: {Path(i['source']).name} -> {Path(i['target']).name}{extra}")
+    if d["dry_run"]:
+        lines.append("Copy them for real by adding --yes.")
+    return lines
+
+
+def _people_check(d: dict) -> list[str]:
+    lines = [("OK: " if d["works"] else "Not ready: ") + d["detail"],
+             f"  mediapipe package: {'installed' if d['package_installed'] else 'not installed'}",
+             f"  model file: {d['model_path']} ({'found' if d['model_found'] else 'not found'}; from {d['model_source']})"]
+    if d.get("path"):
+        lines.append(f"  tested photo: {d['path']}")
+    for number, f in enumerate(d["faces"], start=1):
+        lines.append(f"  face {number}: size {f['area'] * 100:.1f}% of the picture, blink {f['blink']:.2f}, smile {f['smile']:.2f}, "
+                     f"jaw open {f['jaw']:.2f}")
+    return lines
+
+
+def _rank_videos(d: dict) -> list[str]:
+    lines = [f"{d['videos']} video(s): measured {d['analyzed']}, already measured {d['cached']}, failed {d['failed']} "
+             f"({d['seconds']:g} seconds)."]
+    lines += [f"  could not measure {f}" for f in d["failures"]]
+    return lines
+
+
+def _best_videos(d: dict) -> list[str]:
+    word = "Lowest scores first" if d["order"] == "worst" else "Best first"
+    lines = [f"{d['total']} video(s). {word}. ({d['measured']} measured)", _goal_line(d), ""]
+    for number, v in enumerate(d["videos"], start=d["offset"] + 1):
+        flag = f"   [{', '.join(v['flags'])}]" if v["flags"] else ""
+        shake = "n/a" if v["shake"] is None else f"{v['shake']:.2f}"
+        lines.append(f"{number:>3}. {v['score']:>5.1f}  {v['name']}  ({v['duration']:g}s, {v['width']}x{v['height']}, "
+                     f"technical {v['technical_score']:.0f}, composition {v['composition_score']:.0f}, shake {shake}, "
+                     f"best moment {v['best_frame_seconds']:g}s){flag}")
+    return lines
+
+
+def _copy_best_videos(d: dict) -> list[str]:
+    if d["dry_run"]:
+        header = f"PLAN (nothing copied yet): {d['selected']} file(s) into {d['output_dir']}"
+    else:
+        header = f"Copied {d['copied']} file(s) ({_bytes(d['bytes'])}) into {d['output_dir']}. Failed: {d['failed']}."
+    lines = [header, _goal_line(d), ""]
+    for i in d["items"]:
+        mark = {"planned": "would copy", "copied": "copied", "failed": "FAILED"}[i["status"]]
+        what = "best frame of" if i["kind"] == "frame" else "video"
+        extra = f" ({i['reason']})" if i.get("reason") else ""
+        lines.append(f"  {i['rank']:>3}. {i['score']:>5.1f}  {mark} {what} {Path(i['source']).name} -> {Path(i['target']).name}{extra}")
     if d["dry_run"]:
         lines.append("Copy them for real by adding --yes.")
     return lines
@@ -442,7 +490,8 @@ FORMATTERS = {
     "groups": _groups, "preview": _preview, "savings": _savings, "suggest-albums": _suggest,
     "create-albums": _create, "report": _report, "find-screenshots": _find_screenshots,
     "proposals": _proposals, "crop-preview": _crop_preview, "update-proposal": _update_proposal, "approve": _update_proposal, "reject": _update_proposal,
-    "undo": _update_proposal, "crop": _crop, "convert": _convert, "media": _media, "stop-compress": _stop, "compress": _compress, "photos": _photos, "rotate": _rotate, "dates": _dates, "rank": _rank_analyze, "best": _best, "copy-best": _copy_best, "explain": _explain, "fix-dates": _fix_dates,
+    "undo": _update_proposal, "crop": _crop, "convert": _convert, "media": _media, "stop-compress": _stop, "compress": _compress, "photos": _photos, "rotate": _rotate, "dates": _dates, "rank": _rank_analyze, "best": _best, "copy-best": _copy_best, "people-check": _people_check, "rank-videos": _rank_videos, "best-videos": _best_videos,
+    "copy-best-videos": _copy_best_videos, "explain": _explain, "fix-dates": _fix_dates,
     "tools": _tools, "prompts": _prompts, "resources": _resources,
 }
 

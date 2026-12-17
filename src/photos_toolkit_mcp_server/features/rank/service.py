@@ -11,6 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
+from ...core import faces as face_runtime
 from ...core.context import AppContext
 from ...core.imaging import ImageReadError
 from ...core.logging import safe_text
@@ -21,7 +22,7 @@ from ..match import store as match_store
 from . import goals, scoring
 from .analysis import LAYERS, measure_layers
 from .models import (AnalyzeResult, CopiedPhoto, CopyBestResult, ExplainResult, GoalInfo, ListBestResult,
-                     ScoredPhoto)
+                     PeopleCheckResult, ScoredPhoto)
 
 ProgressFn = Callable[[int, int, str], None]
 RANK_LOCK = threading.Lock()
@@ -73,13 +74,20 @@ def _cached(ctx: AppContext, ids: list[int]) -> dict[int, dict[str, dict]]:
 def _fresh_layers(row, layers: dict[str, dict]) -> dict[str, dict]:
     """The saved layers that still match the file and the current maths."""
     return {name: c for name, c in layers.items()
-            if name in LAYERS and c["algo"] == scoring.LAYER_VERSIONS[name] and c["size"] == row["size"] and c["mtime"] == row["mtime_ns"]}
+            if name in scoring.LAYER_VERSIONS and c["algo"] == scoring.LAYER_VERSIONS[name] and c["size"] == row["size"] and c["mtime"] == row["mtime_ns"]}
 
 
 def analyze_photos(ctx: AppContext, folder: str | None = None, force: bool = False,
                    progress: ProgressFn | None = None, workers: int | None = None,
-                   only_ids: set[int] | None = None) -> AnalyzeResult:
-    """Measure every scanned photo in `folder` (or all) that is new, changed or measured with older maths."""
+                   only_ids: set[int] | None = None, people: bool | None = None) -> AnalyzeResult:
+    """Measure every scanned photo in `folder` (or all) that is new, changed or measured with older maths.
+
+    people: None = also measure faces when the optional face model is set up; True = must (error if not set up); False = never.
+    """
+    ready, why = face_runtime.availability(ctx.settings)
+    if people and not ready:
+        raise RankError(why + " Or leave the people layer off (--no-people).")
+    use_people = ready if people is None else bool(people)
     if not RANK_LOCK.acquire(blocking=False):
         raise RankError("A ranking analysis is already running. Wait for it to finish, or stop it, then try again.")
     CANCEL.clear()
@@ -89,13 +97,20 @@ def analyze_photos(ctx: AppContext, folder: str | None = None, force: bool = Fal
         if only_ids is not None:
             rows = [r for r in rows if r["id"] in only_ids]
         cache = _cached(ctx, [r["id"] for r in rows])
+        wanted = set(LAYERS) | ({"people"} if use_people else set())
+        backend = None
         todo, cached = [], 0
         for r in rows:
-            needed = set(LAYERS) if force else set(LAYERS) - set(_fresh_layers(r, cache.get(r["id"], {})))
+            needed = set(wanted) if force else wanted - set(_fresh_layers(r, cache.get(r["id"], {})))
             if needed:
                 todo.append((r, needed))
             else:
                 cached += 1
+        if use_people and todo and any("people" in needed for _, needed in todo):
+            try:
+                backend = face_runtime.load_backend(ctx.settings.face_model_path)
+            except face_runtime.FacesError as exc:
+                raise RankError(str(exc)) from exc
         failures: list[str] = []
         analyzed, done = 0, 0
 
@@ -104,7 +119,7 @@ def analyze_photos(ctx: AppContext, folder: str | None = None, force: bool = Fal
             if CANCEL.is_set():
                 return row, None, "stopped"
             try:
-                return row, measure_layers(Path(row["path"]), needed), None
+                return row, measure_layers(Path(row["path"]), needed, backend), None
             except ImageReadError as exc:
                 return row, None, str(exc)
             except Exception as exc:                      # one odd file must not stop the whole run
@@ -134,6 +149,9 @@ def analyze_photos(ctx: AppContext, folder: str | None = None, force: bool = Fal
                     )
                 analyzed += 1
         notes = []
+        if not use_people:
+            notes.append("People (closed eyes, smiles) are not judged: " + (why if not ready else "the people layer is off") +
+                         " Details: docs/PEOPLE.md.")
         if stopped:
             notes.append("Stopped. Photos measured so far are saved; run it again to continue.")
         if failures:
@@ -162,7 +180,7 @@ def _scored(ctx: AppContext, folder: str | None, goal: goals.Goal | None = None)
     for r in rows:
         fresh = _fresh_layers(r, cache.get(r["id"], {}))
         if set(LAYERS) <= set(fresh):
-            usable.append((r, {name: fresh[name]["metrics"] for name in LAYERS}))
+            usable.append((r, {name: fresh[name]["metrics"] for name in (*LAYERS, "people") if name in fresh}))
     goal = goal or goals.resolve_goal()
     population = [m["technical"]["sharp_top"] for _, m in usable]
     scored: list[tuple[ScoredPhoto, dict]] = []
@@ -170,6 +188,7 @@ def _scored(ctx: AppContext, folder: str | None, goal: goals.Goal | None = None)
         t_parts = scoring.technical_parts(m["technical"], population)
         c_parts = scoring.composition_parts(m["composition"])
         t_score, c_score = scoring.technical_score(t_parts), scoring.composition_score(c_parts)
+        p_score, p_flags, p_reasons, p_count = (scoring.people_result(m["people"]) if m.get("people") else (None, [], [], 0))
         flags, reasons = scoring.describe(m["technical"], t_parts)
         c_flags, c_reasons = scoring.describe_composition(m["composition"], c_parts)
         u_flags, u_reasons = scoring.describe_utility(m["utility"])
@@ -177,9 +196,10 @@ def _scored(ctx: AppContext, folder: str | None, goal: goals.Goal | None = None)
         fit = scoring.crop_fit(m["composition"], width, height)
         scored.append((ScoredPhoto(
             photo_id=r["id"], path=r["path"], name=Path(r["path"]).name,
-            score=scoring.combined_score(t_score, c_score, m["utility"]["kind"], goal.mix, fit), technical_score=t_score,
+            score=scoring.combined_score(t_score, c_score, m["utility"]["kind"], goal.mix, fit, p_score), technical_score=t_score,
+            people_score=p_score, faces=p_count,
             composition_score=c_score, crop_fit=fit, parts=t_parts, composition=c_parts, utility=m["utility"]["kind"],
-            flags=[*u_flags, *flags, *c_flags], reasons=[*u_reasons, *reasons, *c_reasons],
+            flags=[*u_flags, *p_flags, *flags, *c_flags], reasons=[*u_reasons, *p_reasons, *reasons, *c_reasons],
             width=width, height=height), m))
     scored.sort(key=lambda item: (-item[0].score, item[0].path))
     return scored, len(rows) - len(usable)
@@ -391,7 +411,8 @@ def explain_photo(ctx: AppContext, photo_id: int | None = None, path: str | None
              + (f" in {safe_text(folder)}." if folder else "."),
              f"Goal: {chosen.label}. Technical quality {photo.technical_score:g} (counts {chosen.mix.get('technical', 0):g}%), "
              f"composition and colour {photo.composition_score:g} (counts {chosen.mix.get('composition', 0):g}%), "
-             f"crop fit {photo.crop_fit:g} (counts {chosen.mix.get('cropfit', 0):g}%)."
+             f"crop fit {photo.crop_fit:g} (counts {chosen.mix.get('cropfit', 0):g}%)"
+             + (f", people {photo.people_score:g} (counts {chosen.mix.get('people', 0):g}%)." if photo.people_score is not None else ".")
              + (f" Capped because it is a {photo.utility}." if photo.utility else ""), "", "Technical quality"]
     for name, weight in scoring.WEIGHTS.items():
         value = getattr(photo.parts, name)
@@ -408,3 +429,40 @@ def explain_photo(ctx: AppContext, photo_id: int | None = None, path: str | None
                          measurements=metrics, lines=lines,
                          notes=["Scores are relative: sharpness is compared with the rest of the folder, so the same photo can score "
                                 "differently next to other photos."] if len(scored) >= scoring.RELATIVE_MIN_PHOTOS else [])
+
+
+def check_people(ctx: AppContext, path: str | None = None) -> PeopleCheckResult:
+    """Is the optional face model ready? Optionally run it on one photo and show what it sees."""
+    settings = ctx.settings
+    model = settings.face_model_path
+    installed = face_runtime.package_installed()
+    result = dict(package_installed=installed, model_path=str(model), model_found=model.is_file(),
+                  model_source="PHOTOS_TOOLKIT_FACE_MODEL" if settings.face_model else "models folder (default name)")
+    ready, why = face_runtime.availability(settings)
+    if not ready:
+        return PeopleCheckResult(works=False, detail=why, **result)
+    try:
+        backend = face_runtime.load_backend(model)
+        notes = []
+        faces: list[dict] = []
+        tested = None
+        import numpy as np
+        if path:
+            from ...core.imaging import load_image, register_heif
+            from . import people as people_layer
+            tested = resolve_user_path(path)
+            if not tested.is_file():
+                raise RankError(f"'{path}' is not a file. Give the full path of one photo.")
+            register_heif()
+            rgb = np.asarray(load_image(tested, max_side=1024).image, dtype="uint8")
+            faces = people_layer.measure(rgb, backend)["faces"]
+            main = scoring.main_faces({"faces": faces})
+            notes.append(f"{len(faces)} face(s) found, {len(main)} big enough to be judged. blink 0 = eyes open, 1 = closed; "
+                         "smile 0 = none, 1 = broad.")
+        else:
+            backend.detect(np.zeros((64, 64, 3), dtype="uint8"))              # a blank picture: proves the model runs
+            notes.append("Test it on a real photo with a person: people-check --path FULL_PATH_OF_PHOTO.")
+        return PeopleCheckResult(works=True, detail="The face model loaded and ran.",
+                                 path=str(tested) if tested else None, faces=faces, notes=notes, **result)
+    except face_runtime.FacesError as exc:
+        return PeopleCheckResult(works=False, detail=str(exc), **result)

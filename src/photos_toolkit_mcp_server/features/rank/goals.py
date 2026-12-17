@@ -1,14 +1,15 @@
 """Goals: what "best" means depends on what the photo is for. A goal is a mix of score groups.
 
-Groups available now: technical (sharpness, exposure ...), composition (subject, placement, colour ...) and
-cropfit (does the subject survive a 4:5 or square crop for social media). People (eyes, smiles) and a learned
-"looks good" score arrive in later stages; until then the shares are spread over what is measured.
+Groups: technical (sharpness, exposure ...), composition (subject, placement, colour ...), cropfit (does the subject
+survive a 4:5 or square crop for social media) and people (eyes open, smiles, faces not cut off; needs the optional face
+model). A group that cannot be measured for a photo (no face model, or no people in it) is left out for that photo and the
+other shares are spread over what is measured. A learned "looks good" score arrives in a later stage.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
 
-GROUPS = ("technical", "composition", "cropfit")
+GROUPS = ("technical", "composition", "cropfit", "people")
 
 
 class GoalError(ValueError):
@@ -22,11 +23,9 @@ class Goal:
     mix: dict[str, float]          # group -> percent, adds up to 100
 
 
-# Planned shares (to the right the shares that only exist in later stages): post online 30 technical + 40 looks/composition
-# + 10 crop fit + 20 people; keep memories 35 technical + 25 composition + 40 people.
 _PRESETS = {
-    "post_online": ("Post online", {"technical": 30, "composition": 40, "cropfit": 10}),
-    "keep_memories": ("Keep memories", {"technical": 35, "composition": 25}),
+    "post_online": ("Post online", {"technical": 30, "composition": 40, "cropfit": 10, "people": 20}),
+    "keep_memories": ("Keep memories", {"technical": 35, "composition": 25, "people": 40}),
     "technical_only": ("Technical quality only", {"technical": 100}),
 }
 GOAL_NAMES = (*_PRESETS, "custom")

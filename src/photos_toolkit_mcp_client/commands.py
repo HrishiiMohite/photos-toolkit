@@ -76,7 +76,7 @@ def _rotate_args(args: dict[str, Any]) -> dict[str, Any]:
 
 
 GOALS = ("post_online", "keep_memories", "technical_only", "custom")
-WEIGHT_HELP = "Own mix instead of a goal, like technical=70,composition=30 (names: technical, composition, cropfit)"
+WEIGHT_HELP = "Own mix instead of a goal, like technical=70,composition=30 (names: technical, composition, cropfit, people)"
 
 
 def _goal_args(args: dict[str, Any]) -> dict[str, Any]:
@@ -270,6 +270,11 @@ COMMANDS: tuple[Command, ...] = (
     Command("rank", "rank_analyze_photos", "Measure the quality of scanned photos (needed once; ranking is then instant).", (
         Param("folder", "folder", positional=True, help="Only photos inside this scanned folder (default: all)"),
         Param("force", "force", "flag", help="Measure everything again"),
+        Param("people", "people", "flag", help="Also judge people (eyes open, smiles); error if the face model is not set up"),
+        Param("no-people", "people", "noflag", help="Do not judge people, even if the face model is set up"),
+    )),
+    Command("people-check", "rank_check_people", "Check the optional face model (closed eyes, smiles); --path tests one photo.", (
+        Param("path", "path", help="Full path of one photo with a person in it, to see what the model finds"),
     )),
     Command("best", "rank_list_best_photos", "Rank photos, best first, for a goal (measures first if needed).", (
         Param("folder", "folder", positional=True, help="Only photos inside this scanned folder (default: all)"),
@@ -283,6 +288,35 @@ COMMANDS: tuple[Command, ...] = (
         Param("weights", "weights", help=WEIGHT_HELP),
         Param("one-per-group", "one_per_group", "flag", help="Only the best photo of each look-alike group (run 'find' first)"),
     ), adjust=_best_args),
+    Command("rank-videos", "rank_analyze_videos", "Measure videos (about 8 frames each, plus camera shake). Needs ffmpeg.", (
+        Param("paths", "paths", "strs", positional=True, required=True, help="Folders and/or video files (full paths)"),
+        Param("no-recursive", "recursive", "noflag", help="Do not look inside sub-folders"),
+        Param("force", "force", "flag", help="Measure again even if unchanged"),
+    )),
+    Command("best-videos", "rank_list_best_videos", "Rank videos, best first, with the best moment of each.", (
+        Param("paths", "paths", "strs", positional=True, required=True, help="Folders and/or video files (full paths)"),
+        Param("no-recursive", "recursive", "noflag", help="Do not look inside sub-folders"),
+        Param("worst", "order", "flag", help="Lowest scores first"),
+        Param("top", "top", "int", help="Keep only the first N"),
+        Param("min-score", "min_score", "float", help="Only scores at or above this (0-100)"),
+        Param("offset", "offset", "int", help="Skip this many (to see the next page)"),
+        Param("limit", "limit", "int", help="How many to show, 1-200 (default 20)"),
+        Param("no-measure", "measure_first", "noflag", help="Do not measure new videos first"),
+        Param("goal", "goal", choices=GOALS, help="What 'best' is for: post_online (default), keep_memories, technical_only"),
+        Param("weights", "weights", help=WEIGHT_HELP),
+    ), adjust=_best_args),
+    Command("copy-best-videos", "rank_copy_best_videos", "Copy the best videos and/or their best frame into a NEW folder (plan unless --yes).", (
+        Param("paths", "paths", "strs", positional=True, required=True, help="Folders and/or video files (full paths)"),
+        Param("goal", "goal", choices=GOALS, help="What 'best' is for: post_online (default), keep_memories, technical_only"),
+        Param("weights", "weights", help=WEIGHT_HELP),
+        Param("top", "top", "int", help="How many to copy (default 5)"),
+        Param("min-score", "min_score", "float", help="Only scores at or above this (0-100)"),
+        Param("what", "what", choices=("videos", "frames", "both"), help="Copy the videos (default), their best frame as a JPEG, or both"),
+        Param("no-recursive", "recursive", "noflag", help="Do not look inside sub-folders"),
+        Param("no-measure", "measure_first", "noflag", help="Do not measure new videos first"),
+        OUTPUT_DIR,
+        Param("yes", "confirm", "flag", help="Copy the files (without it only the list is shown)"),
+    ), asks_output_dir="best", adjust=_copy_best_args),
     Command("copy-best", "rank_copy_best_photos", "Copy the best photos into a NEW folder, numbered (plan unless --yes).", (
         Param("folder", "folder", positional=True, help="Only photos inside this scanned folder (default: all)"),
         Param("goal", "goal", choices=GOALS, help="What 'best' is for: post_online (default), keep_memories, technical_only"),

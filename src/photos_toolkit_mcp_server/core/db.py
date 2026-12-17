@@ -160,6 +160,18 @@ MIGRATIONS: list[str] = [
         PRIMARY KEY (photo_id, layer)
     );
     """,
+    # Version 9: measurements used to rank videos (rank feature). Videos are not in the photo index, so they are
+    # remembered by path; file_size + file_mtime_ns say which version of the file was measured.
+    """
+    CREATE TABLE video_quality (
+        path TEXT PRIMARY KEY,
+        algo_version INTEGER NOT NULL,
+        file_size INTEGER NOT NULL,
+        file_mtime_ns INTEGER NOT NULL,
+        metrics TEXT NOT NULL,
+        analyzed_at TEXT NOT NULL
+    );
+    """,
 ]
 
 LATEST_VERSION = len(MIGRATIONS)

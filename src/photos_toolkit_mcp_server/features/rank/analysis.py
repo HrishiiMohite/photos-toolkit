@@ -6,12 +6,13 @@ from pathlib import Path
 import numpy as np
 
 from ...core.imaging import load_image, register_heif
-from . import composition, technical, utility
+from ...core.faces import FaceBackend
+from . import composition, people, technical, utility
 
 LAYERS = ("technical", "composition", "utility")
 
 
-def measure_layers(path: Path, needed: set[str]) -> dict[str, dict]:
+def measure_layers(path: Path, needed: set[str], backend: FaceBackend | None = None) -> dict[str, dict]:
     """{layer: raw numbers} for the layers in `needed`. Raises ImageReadError when the photo cannot be read."""
     register_heif()
     loaded = load_image(path, max_side=technical.WORK_SIDE)
@@ -25,4 +26,6 @@ def measure_layers(path: Path, needed: set[str]) -> dict[str, dict]:
         out["composition"] = composition.measure_array(rgb)
     if "utility" in needed:
         out["utility"] = utility.measure(path, loaded.width, loaded.height, loaded.format, rgb)
+    if "people" in needed and backend is not None:
+        out["people"] = people.measure(rgb, backend)
     return out

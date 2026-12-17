@@ -48,6 +48,7 @@ class Settings:
     best_dir: Path
     ffmpeg: Path | None = None          # PHOTOS_TOOLKIT_FFMPEG: full path of ffmpeg, when it is not on the PATH
     clip_model: Path | None = None      # PHOTOS_TOOLKIT_CLIP_MODEL: the CLIP image encoder (.onnx) you downloaded
+    face_model: Path | None = None      # PHOTOS_TOOLKIT_FACE_MODEL: the MediaPipe face_landmarker.task you downloaded
     thumb_size: int = 256
     batch_size: int = 200
     log_level: str = "INFO"
@@ -68,6 +69,11 @@ class Settings:
     def clip_model_path(self) -> Path:
         """The CLIP model file: the one you named, or clip-image.onnx in the models folder."""
         return self.clip_model or self.models_dir / "clip-image.onnx"
+
+    @property
+    def face_model_path(self) -> Path:
+        """The face model file: the one you named, or face_landmarker.task in the models folder."""
+        return self.face_model or self.models_dir / "face_landmarker.task"
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -92,6 +98,7 @@ class Settings:
             best_dir=_env_path("BEST_DIR") or data_dir / "best",
             ffmpeg=_env_path("FFMPEG"),
             clip_model=_env_path("CLIP_MODEL"),
+            face_model=_env_path("FACE_MODEL"),
             thumb_size=_env_int("THUMB_SIZE", 256, minimum=32),
             batch_size=_env_int("BATCH_SIZE", 200, minimum=1),
             log_level=(_env("LOG_LEVEL") or "INFO").upper(),

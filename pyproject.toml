@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "photos-toolkit"
 version = "0.1.0"
-description = "Extensible toolkit for photo libraries: duplicate/similar matching first, editing later."
+description = "Extensible toolkit for photo libraries."
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
@@ -22,9 +22,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8.0"]
-# Placeholder for the optional CLIP feature. We finalize this list when we build CLIP support.
+dev = ["pytest>=8.0", "onnx>=1.16"]
 clip = ["onnxruntime>=1.18"]
+people = ["mediapipe>=0.10.14"]
 
 [project.scripts]
 photos-toolkit-server = "photos_toolkit_mcp_server.server:main"
@@ -40,4 +40,3 @@ packages = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-

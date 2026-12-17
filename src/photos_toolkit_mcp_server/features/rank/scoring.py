@@ -139,7 +139,7 @@ def describe(metrics: dict, parts: TechnicalParts) -> tuple[list[str], list[str]
 # =====================================================================
 
 COMPOSITION_WEIGHTS = {"placement": 25, "balance": 10, "subject": 30, "horizon": 15, "colour": 15, "clutter": 5}
-LAYER_VERSIONS = {"technical": ALGO_VERSION, "composition": 1, "utility": 1}
+LAYER_VERSIONS = {"technical": ALGO_VERSION, "composition": 1, "utility": 1, "people": 1}
 # Until goal presets arrive (stage R4) the layers are mixed with fixed shares, and utility pictures are capped.
 LAYER_MIX = {"technical": 60, "composition": 40}
 UTILITY_CAP = 25.0
@@ -277,15 +277,70 @@ def crop_fit(m: dict, width: int, height: int) -> float:
 
 
 def combined_score(technical: float, composition: float | None, utility: str | None,
-                   mix: dict[str, float] | None = None, cropfit: float | None = None) -> float:
+                   mix: dict[str, float] | None = None, cropfit: float | None = None, people: float | None = None) -> float:
     """Mix the groups with the goal's shares (default: technical 60, composition 40); utility pictures are capped."""
     mix = mix or LAYER_MIX
-    values = {"technical": technical, "composition": composition, "cropfit": cropfit}
+    values = {"technical": technical, "composition": composition, "cropfit": cropfit, "people": people}
     used = {k: w for k, w in mix.items() if w > 0 and values.get(k) is not None}
     score = sum(values[k] * w for k, w in used.items()) / sum(used.values()) if used else technical
     if utility:
         score = min(score, UTILITY_CAP)
     return round(score, 1)
+
+
+MIN_FACE_SHARE = 0.01          # faces smaller than this share of the picture are bystanders and are not judged
+MAIN_FACE_RELATIVE = 0.25      # ... as are faces much smaller than the biggest one
+EYES_OPEN_BLINK, EYES_CLOSED_BLINK = 0.3, 0.7
+EDGE_MARGIN = 0.005
+PEOPLE_WEIGHTS = {"eyes": 50, "smile": 25, "framing": 25}
+
+
+def _cut_off(box: list[float]) -> bool:
+    x0, y0, x1, y1 = box
+    return x0 < EDGE_MARGIN or y0 < EDGE_MARGIN or x1 > 1 - EDGE_MARGIN or y1 > 1 - EDGE_MARGIN
+
+
+def main_faces(metrics: dict) -> list[dict]:
+    faces = metrics.get("faces", [])
+    biggest = max((f["area"] for f in faces), default=0.0)
+    return [f for f in faces if f["area"] >= MIN_FACE_SHARE and f["area"] >= MAIN_FACE_RELATIVE * biggest]
+
+
+def face_parts(face: dict) -> dict[str, float]:
+    eyes = _clamp((EYES_CLOSED_BLINK - face["blink"]) / (EYES_CLOSED_BLINK - EYES_OPEN_BLINK) * 100)
+    smile = 55 + 45 * _clamp(face["smile"] / 0.5, 0, 1)
+    if face["jaw"] > 0.5:
+        smile -= 15                                      # mouth wide open, usually mid-word
+    return {"eyes": round(eyes, 1), "smile": round(_clamp(smile), 1), "framing": 0.0 if _cut_off(face["box"]) else 100.0}
+
+
+def people_result(metrics: dict) -> tuple[float | None, list[str], list[str], int]:
+    """(score or None when no one to judge, flags, reasons, how many people were judged).
+
+    Everyone counts, but the worst face counts as much as the average, so one person with closed eyes shows.
+    """
+    main = main_faces(metrics)
+    if not main:
+        return None, [], [], 0
+    scores, parts = [], [face_parts(f) for f in main]
+    for p in parts:
+        scores.append(sum(p[k] * w for k, w in PEOPLE_WEIGHTS.items()) / sum(PEOPLE_WEIGHTS.values()))
+    score = round(0.5 * sum(scores) / len(scores) + 0.5 * min(scores), 1)
+    flags, reasons = [], []
+    closed = sum(1 for p in parts if p["eyes"] < 20)
+    cut = sum(1 for p in parts if p["framing"] == 0)
+    who = "1 person" if len(main) == 1 else f"{len(main)} people"
+    if closed:
+        flags.append("eyes closed")
+        reasons.append("Eyes are closed." if len(main) == 1 else f"{closed} of {len(main)} people have their eyes closed.")
+    if cut:
+        flags.append("face cut off")
+        reasons.append("A face is cut off by the edge of the picture.")
+    if not closed:
+        reasons.append(f"{who}, eyes open.")
+    if sum(f["smile"] for f in main) / len(main) >= 0.35:
+        reasons.append("Smiling.")
+    return score, flags, reasons, len(main)
 
 
 def describe_utility(utility: dict) -> tuple[list[str], list[str]]:
