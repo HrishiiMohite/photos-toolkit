@@ -341,11 +341,12 @@ def _best(d: dict) -> list[str]:
         pt, cp = p["parts"], p["composition"]
         flag = f"   [{', '.join(p['flags'])}]" if p["flags"] else ""
         people = f", people {p['people_score']:.0f}" if p.get("people_score") is not None else ""
+        looks = f", looks {p['aesthetic_score']:.0f}" if p.get("aesthetic_score") is not None else ""
         rivals = f"   (best of {p['group_rivals'] + 1} look-alikes)" if p.get("group_rivals") else ""
         lines.append(f"{number:>3}. {p['score']:>5.1f}  id {p['photo_id']:<6} {p['name']}  "
                      f"(sharp {pt['sharpness']:.0f}, light {pt['exposure']:.0f}, clean {pt['noise']:.0f}, "
                      f"size {pt['resolution']:.0f} | subject {cp['subject']:.0f}, placement {cp['placement']:.0f}, "
-                     f"horizon {cp['horizon']:.0f}, colour {cp['colour']:.0f}{people}){flag}{rivals}")
+                     f"horizon {cp['horizon']:.0f}, colour {cp['colour']:.0f}{people}{looks}){flag}{rivals}")
     if d["photos"]:
         lines.append("Explain one with: explain ID")
     return lines
@@ -375,6 +376,17 @@ def _people_check(d: dict) -> list[str]:
     for number, f in enumerate(d["faces"], start=1):
         lines.append(f"  face {number}: size {f['area'] * 100:.1f}% of the picture, blink {f['blink']:.2f}, smile {f['smile']:.2f}, "
                      f"jaw open {f['jaw']:.2f}")
+    return lines
+
+
+def _aesthetic_check(d: dict) -> list[str]:
+    lines = [("OK: " if d["works"] else "Not ready: ") + d["detail"],
+             f"  onnxruntime: {'installed' if d['runtime_installed'] else 'not installed'}",
+             f"  CLIP model: {d['clip_model_path']} ({'found' if d['clip_model_found'] else 'not found'})",
+             f"  aesthetic head: {d['head_path']} ({'found' if d['head_found'] else 'not found'}; from {d['head_source']})"]
+    if d.get("path"):
+        lines.append(f"  tested photo: {d['path']}")
+        lines.append(f"  raw score {d['raw_score']:.2f}, ranking score {d['score']:.1f}")
     return lines
 
 
@@ -490,7 +502,7 @@ FORMATTERS = {
     "groups": _groups, "preview": _preview, "savings": _savings, "suggest-albums": _suggest,
     "create-albums": _create, "report": _report, "find-screenshots": _find_screenshots,
     "proposals": _proposals, "crop-preview": _crop_preview, "update-proposal": _update_proposal, "approve": _update_proposal, "reject": _update_proposal,
-    "undo": _update_proposal, "crop": _crop, "convert": _convert, "media": _media, "stop-compress": _stop, "compress": _compress, "photos": _photos, "rotate": _rotate, "dates": _dates, "rank": _rank_analyze, "best": _best, "copy-best": _copy_best, "people-check": _people_check, "rank-videos": _rank_videos, "best-videos": _best_videos,
+    "undo": _update_proposal, "crop": _crop, "convert": _convert, "media": _media, "stop-compress": _stop, "compress": _compress, "photos": _photos, "rotate": _rotate, "dates": _dates, "rank": _rank_analyze, "best": _best, "copy-best": _copy_best, "people-check": _people_check, "aesthetic-check": _aesthetic_check, "rank-videos": _rank_videos, "best-videos": _best_videos,
     "copy-best-videos": _copy_best_videos, "explain": _explain, "fix-dates": _fix_dates,
     "tools": _tools, "prompts": _prompts, "resources": _resources,
 }

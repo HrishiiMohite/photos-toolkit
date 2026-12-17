@@ -76,7 +76,7 @@ def _rotate_args(args: dict[str, Any]) -> dict[str, Any]:
 
 
 GOALS = ("post_online", "keep_memories", "technical_only", "custom")
-WEIGHT_HELP = "Own mix instead of a goal, like technical=70,composition=30 (names: technical, composition, cropfit, people)"
+WEIGHT_HELP = "Own mix instead of a goal, like technical=70,composition=30 (names: technical, composition, aesthetic, cropfit, people)"
 
 
 def _goal_args(args: dict[str, Any]) -> dict[str, Any]:
@@ -272,6 +272,11 @@ COMMANDS: tuple[Command, ...] = (
         Param("force", "force", "flag", help="Measure everything again"),
         Param("people", "people", "flag", help="Also judge people (eyes open, smiles); error if the face model is not set up"),
         Param("no-people", "people", "noflag", help="Do not judge people, even if the face model is set up"),
+        Param("aesthetic", "aesthetic", "flag", help="Also use the learned 'looks good' score; error if its files are not set up"),
+        Param("no-aesthetic", "aesthetic", "noflag", help="Do not use the learned 'looks good' score"),
+    )),
+    Command("aesthetic-check", "rank_check_aesthetic", "Check the optional learned 'looks good' score; --path tests one photo.", (
+        Param("path", "path", help="Full path of one photo to see its score"),
     )),
     Command("people-check", "rank_check_people", "Check the optional face model (closed eyes, smiles); --path tests one photo.", (
         Param("path", "path", help="Full path of one photo with a person in it, to see what the model finds"),

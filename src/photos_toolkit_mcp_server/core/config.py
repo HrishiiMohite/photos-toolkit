@@ -49,6 +49,7 @@ class Settings:
     ffmpeg: Path | None = None          # PHOTOS_TOOLKIT_FFMPEG: full path of ffmpeg, when it is not on the PATH
     clip_model: Path | None = None      # PHOTOS_TOOLKIT_CLIP_MODEL: the CLIP image encoder (.onnx) you downloaded
     face_model: Path | None = None      # PHOTOS_TOOLKIT_FACE_MODEL: the MediaPipe face_landmarker.task you downloaded
+    aesthetic_head: Path | None = None  # PHOTOS_TOOLKIT_AESTHETIC_MODEL: the small aesthetic head (.pth, .npz or .json) you downloaded
     thumb_size: int = 256
     batch_size: int = 200
     log_level: str = "INFO"
@@ -75,6 +76,17 @@ class Settings:
         """The face model file: the one you named, or face_landmarker.task in the models folder."""
         return self.face_model or self.models_dir / "face_landmarker.task"
 
+    @property
+    def aesthetic_head_path(self) -> Path:
+        """The aesthetic head file: the one you named, else the first aesthetic-head.(pth|npz|json) in the models folder."""
+        if self.aesthetic_head:
+            return self.aesthetic_head
+        for suffix in (".pth", ".npz", ".json"):
+            candidate = self.models_dir / f"aesthetic-head{suffix}"
+            if candidate.is_file():
+                return candidate
+        return self.models_dir / "aesthetic-head.pth"
+
     @classmethod
     def from_env(cls) -> "Settings":
         base = _env_path("DATA_DIR")
@@ -99,6 +111,7 @@ class Settings:
             ffmpeg=_env_path("FFMPEG"),
             clip_model=_env_path("CLIP_MODEL"),
             face_model=_env_path("FACE_MODEL"),
+            aesthetic_head=_env_path("AESTHETIC_MODEL"),
             thumb_size=_env_int("THUMB_SIZE", 256, minimum=32),
             batch_size=_env_int("BATCH_SIZE", 200, minimum=1),
             log_level=(_env("LOG_LEVEL") or "INFO").upper(),

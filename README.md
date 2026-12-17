@@ -117,6 +117,7 @@ If you do not, these settings apply:
 | `PHOTOS_TOOLKIT_ALBUMS_DIR` | Default folder for album folders | `<data>/albums` |
 | `PHOTOS_TOOLKIT_BEST_DIR` | Default folder for copies of the best photos | `<data>/best` |
 | `PHOTOS_TOOLKIT_FACE_MODEL` | The `face_landmarker.task` file for judging people (optional, see [docs/PEOPLE.md](docs/PEOPLE.md)) | `<cache>/models/face_landmarker.task` |
+| `PHOTOS_TOOLKIT_AESTHETIC_MODEL` | The aesthetic head file for the learned "looks good" score (optional, see [docs/AESTHETIC.md](docs/AESTHETIC.md)) | `<cache>/models/aesthetic-head.pth` |
 | `PHOTOS_TOOLKIT_CROPS_DIR` | Default folder for cropped screenshot copies | `<data>/crops` |
 | `PHOTOS_TOOLKIT_CLIP_MODEL` | Full path of the CLIP image model (.onnx) you downloaded | `clip-image.onnx` in the models folder |
 | `PHOTOS_TOOLKIT_REPORTS_DIR` | Default folder for reports | `<data>/reports` |

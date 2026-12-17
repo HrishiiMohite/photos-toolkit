@@ -3,13 +3,14 @@
 Groups: technical (sharpness, exposure ...), composition (subject, placement, colour ...), cropfit (does the subject
 survive a 4:5 or square crop for social media) and people (eyes open, smiles, faces not cut off; needs the optional face
 model). A group that cannot be measured for a photo (no face model, or no people in it) is left out for that photo and the
-other shares are spread over what is measured. A learned "looks good" score arrives in a later stage.
+other shares are spread over what is measured. aesthetic is the learned "looks good" score (needs the optional CLIP model and aesthetic
+head); a photo without it gives that share to composition instead, so presets behave the same without the models.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
 
-GROUPS = ("technical", "composition", "cropfit", "people")
+GROUPS = ("technical", "composition", "cropfit", "people", "aesthetic")
 
 
 class GoalError(ValueError):
@@ -24,8 +25,8 @@ class Goal:
 
 
 _PRESETS = {
-    "post_online": ("Post online", {"technical": 30, "composition": 40, "cropfit": 10, "people": 20}),
-    "keep_memories": ("Keep memories", {"technical": 35, "composition": 25, "people": 40}),
+    "post_online": ("Post online", {"technical": 30, "composition": 15, "aesthetic": 25, "cropfit": 10, "people": 20}),
+    "keep_memories": ("Keep memories", {"technical": 35, "composition": 10, "aesthetic": 15, "people": 40}),
     "technical_only": ("Technical quality only", {"technical": 100}),
 }
 GOAL_NAMES = (*_PRESETS, "custom")

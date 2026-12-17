@@ -166,11 +166,15 @@ def test_commands(ctx):
     assert build_arguments(BY_NAME["best"], {"weights": "people=1,technical=1"})["weights"] == {"people": 1.0, "technical": 1.0}
 
 
-@pytest.mark.skipif(not (face_runtime.package_installed() and __import__("os").environ.get("PHOTOS_TOOLKIT_FACE_MODEL")),
+# conftest.py clears the environment variable for each test, so the real value is read once, when this file loads.
+REAL_FACE = __import__("os").environ.get("PHOTOS_TOOLKIT_FACE_MODEL")
+
+
+@pytest.mark.skipif(not (face_runtime.package_installed() and REAL_FACE),
                     reason="set PHOTOS_TOOLKIT_FACE_MODEL to a face_landmarker.task file (and install mediapipe) to test the real model")
 def test_the_real_model_loads_and_runs():
     import os
     from pathlib import Path
     import numpy as np
-    backend = face_runtime.load_backend(Path(os.environ["PHOTOS_TOOLKIT_FACE_MODEL"]).expanduser())
+    backend = face_runtime.load_backend(Path(REAL_FACE).expanduser())
     assert backend.detect(np.zeros((96, 96, 3), dtype=np.uint8)) == []

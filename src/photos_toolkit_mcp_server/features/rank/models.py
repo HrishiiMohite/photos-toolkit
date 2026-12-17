@@ -40,6 +40,7 @@ class ScoredPhoto(BaseModel):
     utility: str | None = Field(default=None, description="'screenshot' or 'document' for utility pictures, else null")
     people_score: float | None = Field(default=None, description="0-100 for the people in the picture (eyes open, smiles, faces not cut off); null when there are none or the face model is not set up")
     faces: int = Field(default=0, description="How many main faces were judged")
+    aesthetic_score: float | None = Field(default=None, description="0-100 learned \"looks good\" score (CLIP + aesthetic head); null when the optional models are not set up")
     group_id: int | None = Field(default=None, description="Look-alike group (from match) this photo is in, when grouping is used")
     group_rivals: int = Field(default=0, description="How many look-alikes of this photo it beat (one_per_group)")
     flags: list[str] = Field(default_factory=list, description="Short problems, e.g. 'blurry', 'too dark'")
@@ -207,4 +208,21 @@ class PeopleCheckResult(BaseModel):
     detail: str
     path: str | None = Field(default=None, description="The photo that was tested, if any")
     faces: list[dict] = Field(default_factory=list, description="Per face: box, blink, smile, jaw (as the model sees them)")
+    notes: list[str] = Field(default_factory=list)
+
+
+class AestheticCheckResult(BaseModel):
+    """What rank_check_aesthetic returns: are the CLIP model and the aesthetic head ready, and what score does one photo get."""
+
+    runtime_installed: bool
+    clip_model_path: str
+    clip_model_found: bool
+    head_path: str
+    head_found: bool
+    head_source: str = Field(description="'PHOTOS_TOOLKIT_AESTHETIC_MODEL' or 'models folder (default name)'")
+    works: bool
+    detail: str
+    path: str | None = None
+    raw_score: float | None = Field(default=None, description="The head's own number for the tested photo (about 1-10)")
+    score: float | None = Field(default=None, description="The 0-100 score that ranking would use")
     notes: list[str] = Field(default_factory=list)

@@ -12,13 +12,13 @@ from pydantic import Field
 from ...core.context import AppContext
 from . import service, video_service
 from .models import (AnalyzeResult, AnalyzeVideosResult, CopyBestResult, CopyBestVideosResult, ExplainResult, ListBestResult,
-                     ListBestVideosResult, PeopleCheckResult, StopResult)
+                     ListBestVideosResult, PeopleCheckResult, AestheticCheckResult, StopResult)
 from .service import RankError
 
 
 Goal = Literal["post_online", "keep_memories", "technical_only", "custom"]
 GOALDOC = ("goal (default post_online): post_online, keep_memories, technical_only, or custom with weights (a map such as "
-           '{"technical": 70, "composition": 30}; names technical, composition, cropfit, people; weights always mean custom). ')
+           '{"technical": 70, "composition": 30}; names technical, composition, aesthetic, cropfit, people; weights always mean custom). ')
 
 
 def register_tools(mcp: MCPServer, ctx: AppContext) -> None:
@@ -36,17 +36,18 @@ def register_tools(mcp: MCPServer, ctx: AppContext) -> None:
             "scanned folder; without it every scanned photo is measured. Only photos that are new, changed or measured "
             "with older maths are measured again; force=true measures everything again. people (default: automatic) also "
             "measures faces (eyes open, smiles, faces cut off) when the optional face model is set up; false never does, true "
-            "demands it. Photos are only read, never changed. Use rank_stop_job to stop; what was measured so far is kept."
+            "demands it. aesthetic (default: automatic) adds the learned \"looks good\" score when the optional CLIP model and aesthetic head "
+            "are set up (same on/off rules). Photos are only read, never changed. Use rank_stop_job to stop; what was measured so far is kept."
         ),
         annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False),
     )
     async def rank_analyze_photos(request: Context, folder: str | None = None, force: bool = False,
-                                  people: bool | None = None) -> AnalyzeResult:
+                                  people: bool | None = None, aesthetic: bool | None = None) -> AnalyzeResult:
         """Measure photos and cache the numbers."""
         loop = asyncio.get_running_loop()
         try:
             result = await asyncio.to_thread(service.analyze_photos, ctx, folder, force, progress_reporter(request, loop),
-                                             None, None, people)
+                                             None, None, people, aesthetic)
         except RankError as exc:
             raise ToolError(str(exc)) from exc
         await asyncio.sleep(0)
@@ -62,7 +63,7 @@ def register_tools(mcp: MCPServer, ctx: AppContext) -> None:
             "scanned folder. top keeps only the first N after sorting; min_score keeps scores at or above it; limit "
             "(1-200, default 20) and offset page through the list. measure_first (default true) first measures photos "
             "that have no measurement yet (only the app's own cache is written; photos are only read). "
-            "goal (default post_online) says what \"best\" is for: post_online (technical 30, composition 40, crop fit 10, people 20), keep_memories (technical 35, composition 25, people 40), technical_only, or custom with weights (a map such as {\"technical\": 70, \"composition\": 30}; names technical, composition, cropfit, people; weights always mean custom). one_per_group=true lists only the best photo of each look-alike group from the last "
+            "goal (default post_online) says what \"best\" is for: post_online (technical 30, composition 15, learned aesthetic 25, crop fit 10, people 20), keep_memories (technical 35, composition 10, aesthetic 15, people 40), technical_only, or custom with weights (a map such as {\"technical\": 70, \"composition\": 30}; names technical, composition, aesthetic, cropfit, people; weights always mean custom). one_per_group=true lists only the best photo of each look-alike group from the last "
             "match run (find duplicates and similar photos first). This is a shortlist: it does not judge mood or a learned "
             "\"looks good\" score yet."
         ),
@@ -97,7 +98,7 @@ def register_tools(mcp: MCPServer, ctx: AppContext) -> None:
             "Explain one photo's score: each part with its weight, the plain-words reasons, its place among the "
             "measured photos, and the raw numbers. Give photo_id (the number in lists) or path (full path). folder "
             "(optional) compares it only with photos inside that scanned folder, the same scope you used for the list "
-            "(the same folder gives the same scores). The photo is measured first if needed. goal (default post_online) says what \"best\" is for: post_online (technical 30, composition 40, crop fit 10, people 20), keep_memories (technical 35, composition 25, people 40), technical_only, or custom with weights (a map such as {\"technical\": 70, \"composition\": 30}; names technical, composition, cropfit, people; weights always mean custom). Read-only on photos."
+            "(the same folder gives the same scores). The photo is measured first if needed. goal (default post_online) says what \"best\" is for: post_online (technical 30, composition 15, learned aesthetic 25, crop fit 10, people 20), keep_memories (technical 35, composition 10, aesthetic 15, people 40), technical_only, or custom with weights (a map such as {\"technical\": 70, \"composition\": 30}; names technical, composition, aesthetic, cropfit, people; weights always mean custom). Read-only on photos."
         ),
         annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False),
     )
@@ -120,7 +121,7 @@ def register_tools(mcp: MCPServer, ctx: AppContext) -> None:
             "Copy the best photos into a NEW folder as numbered copies (001_name.jpg, 002_name.jpg ...), best first, "
             "for posting or sharing. Originals are never changed or moved, and an existing file is never overwritten. "
             "Selection works like rank_list_best_photos: folder, goal, weights, top (default 20), min_score and "
-            "one_per_group (default true: one photo per look-alike group). goal (default post_online) says what \"best\" is for: post_online (technical 30, composition 40, crop fit 10, people 20), keep_memories (technical 35, composition 25, people 40), technical_only, or custom with weights (a map such as {\"technical\": 70, \"composition\": 30}; names technical, composition, cropfit, people; weights always mean custom). output_dir (full path; "
+            "one_per_group (default true: one photo per look-alike group). goal (default post_online) says what \"best\" is for: post_online (technical 30, composition 15, learned aesthetic 25, crop fit 10, people 20), keep_memories (technical 35, composition 10, aesthetic 15, people 40), technical_only, or custom with weights (a map such as {\"technical\": 70, \"composition\": 30}; names technical, composition, aesthetic, cropfit, people; weights always mean custom). output_dir (full path; "
             "if omitted PHOTOS_TOOLKIT_BEST_DIR or the toolkit's own 'best' folder) must be outside every scanned photo "
             "folder. Nothing is copied unless dry_run=false AND confirm=true; the default dry run lists what would be copied."
         ),
@@ -254,6 +255,23 @@ def register_tools(mcp: MCPServer, ctx: AppContext) -> None:
         """Check the face model."""
         try:
             return await asyncio.to_thread(service.check_people, ctx, path)
+        except RankError as exc:
+            raise ToolError(str(exc)) from exc
+
+    @mcp.tool(
+        name="rank_check_aesthetic",
+        description=(
+            "Check the optional learned \"looks good\" score: is onnxruntime installed, is the CLIP image model in place (the one "
+            "from clip-check), is there an aesthetic head file (PHOTOS_TOOLKIT_AESTHETIC_MODEL, or aesthetic-head.pth/.npz/.json in "
+            "the models folder), do the two match. With path (full path of one photo) it also shows the score that photo gets. "
+            "Nothing is downloaded or changed."
+        ),
+        annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False),
+    )
+    async def rank_check_aesthetic(path: str | None = None) -> AestheticCheckResult:
+        """Check the aesthetic score setup."""
+        try:
+            return await asyncio.to_thread(service.check_aesthetic, ctx, path)
         except RankError as exc:
             raise ToolError(str(exc)) from exc
 

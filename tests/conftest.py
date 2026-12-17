@@ -15,7 +15,7 @@ from photos_toolkit_mcp_server.core.imaging import register_heif
 @pytest.fixture(autouse=True)
 def isolated_data_dir(tmp_path, monkeypatch):
     monkeypatch.setenv("PHOTOS_TOOLKIT_DATA_DIR", str(tmp_path / "app-data"))
-    for name in ("CACHE_DIR", "LOG_DIR", "REPORTS_DIR", "ALBUMS_DIR", "CROPS_DIR", "CONVERTED_DIR", "COMPRESSED_DIR", "FFMPEG", "CLIP_MODEL"):
+    for name in ("CACHE_DIR", "LOG_DIR", "REPORTS_DIR", "ALBUMS_DIR", "CROPS_DIR", "CONVERTED_DIR", "COMPRESSED_DIR", "FFMPEG", "CLIP_MODEL", "FACE_MODEL", "AESTHETIC_MODEL", "BEST_DIR"):
         monkeypatch.delenv(f"PHOTOS_TOOLKIT_{name}", raising=False)
     get_settings.cache_clear()
     yield

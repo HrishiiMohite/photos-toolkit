@@ -11,6 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
+from ...core import aesthetic as aesthetic_runtime
 from ...core import faces as face_runtime
 from ...core.context import AppContext
 from ...core.imaging import ImageReadError
@@ -22,7 +23,7 @@ from ..match import store as match_store
 from . import goals, scoring
 from .analysis import LAYERS, measure_layers
 from .models import (AnalyzeResult, CopiedPhoto, CopyBestResult, ExplainResult, GoalInfo, ListBestResult,
-                     PeopleCheckResult, ScoredPhoto)
+                     PeopleCheckResult, AestheticCheckResult, ScoredPhoto)
 
 ProgressFn = Callable[[int, int, str], None]
 RANK_LOCK = threading.Lock()
@@ -71,15 +72,17 @@ def _cached(ctx: AppContext, ids: list[int]) -> dict[int, dict[str, dict]]:
     return found
 
 
-def _fresh_layers(row, layers: dict[str, dict]) -> dict[str, dict]:
-    """The saved layers that still match the file and the current maths."""
+def _fresh_layers(row, layers: dict[str, dict], aesthetic_key: str | None = None) -> dict[str, dict]:
+    """The saved layers that still match the file and the current maths (the aesthetic layer also: the model files now in place)."""
     return {name: c for name, c in layers.items()
-            if name in scoring.LAYER_VERSIONS and c["algo"] == scoring.LAYER_VERSIONS[name] and c["size"] == row["size"] and c["mtime"] == row["mtime_ns"]}
+            if name in scoring.LAYER_VERSIONS and c["algo"] == scoring.LAYER_VERSIONS[name] and c["size"] == row["size"]
+            and c["mtime"] == row["mtime_ns"] and (name != "aesthetic" or (aesthetic_key and c["metrics"].get("key") == aesthetic_key))}
 
 
 def analyze_photos(ctx: AppContext, folder: str | None = None, force: bool = False,
                    progress: ProgressFn | None = None, workers: int | None = None,
-                   only_ids: set[int] | None = None, people: bool | None = None) -> AnalyzeResult:
+                   only_ids: set[int] | None = None, people: bool | None = None,
+                   aesthetic: bool | None = None) -> AnalyzeResult:
     """Measure every scanned photo in `folder` (or all) that is new, changed or measured with older maths.
 
     people: None = also measure faces when the optional face model is set up; True = must (error if not set up); False = never.
@@ -88,6 +91,11 @@ def analyze_photos(ctx: AppContext, folder: str | None = None, force: bool = Fal
     if people and not ready:
         raise RankError(why + " Or leave the people layer off (--no-people).")
     use_people = ready if people is None else bool(people)
+    aes_ready, aes_why = aesthetic_runtime.availability(ctx.settings)
+    if aesthetic and not aes_ready:
+        raise RankError(aes_why + " Or leave the learned score off (--no-aesthetic).")
+    use_aesthetic = aes_ready if aesthetic is None else bool(aesthetic)
+    aes_key = aesthetic_runtime.current_key(ctx.settings) if use_aesthetic else None
     if not RANK_LOCK.acquire(blocking=False):
         raise RankError("A ranking analysis is already running. Wait for it to finish, or stop it, then try again.")
     CANCEL.clear()
@@ -97,11 +105,11 @@ def analyze_photos(ctx: AppContext, folder: str | None = None, force: bool = Fal
         if only_ids is not None:
             rows = [r for r in rows if r["id"] in only_ids]
         cache = _cached(ctx, [r["id"] for r in rows])
-        wanted = set(LAYERS) | ({"people"} if use_people else set())
-        backend = None
+        wanted = set(LAYERS) | ({"people"} if use_people else set()) | ({"aesthetic"} if use_aesthetic else set())
+        backend = aes_backend = None
         todo, cached = [], 0
         for r in rows:
-            needed = set(wanted) if force else wanted - set(_fresh_layers(r, cache.get(r["id"], {})))
+            needed = set(wanted) if force else wanted - set(_fresh_layers(r, cache.get(r["id"], {}), aes_key))
             if needed:
                 todo.append((r, needed))
             else:
@@ -111,6 +119,12 @@ def analyze_photos(ctx: AppContext, folder: str | None = None, force: bool = Fal
                 backend = face_runtime.load_backend(ctx.settings.face_model_path)
             except face_runtime.FacesError as exc:
                 raise RankError(str(exc)) from exc
+        if use_aesthetic and any("aesthetic" in needed for _, needed in todo):
+            try:
+                aes_backend = aesthetic_runtime.load_backend(ctx.settings)
+            except aesthetic_runtime.AestheticError as exc:
+                raise RankError(str(exc)) from exc
+            aes_key = aes_backend.key
         failures: list[str] = []
         analyzed, done = 0, 0
 
@@ -119,7 +133,7 @@ def analyze_photos(ctx: AppContext, folder: str | None = None, force: bool = Fal
             if CANCEL.is_set():
                 return row, None, "stopped"
             try:
-                return row, measure_layers(Path(row["path"]), needed, backend), None
+                return row, measure_layers(Path(row["path"]), needed, backend, aes_backend), None
             except ImageReadError as exc:
                 return row, None, str(exc)
             except Exception as exc:                      # one odd file must not stop the whole run
@@ -152,6 +166,9 @@ def analyze_photos(ctx: AppContext, folder: str | None = None, force: bool = Fal
         if not use_people:
             notes.append("People (closed eyes, smiles) are not judged: " + (why if not ready else "the people layer is off") +
                          " Details: docs/PEOPLE.md.")
+        if not use_aesthetic:
+            notes.append("The learned 'looks good' score is not used: " + (aes_why if not aes_ready else "it is off") +
+                         " Details: docs/AESTHETIC.md.")
         if stopped:
             notes.append("Stopped. Photos measured so far are saved; run it again to continue.")
         if failures:
@@ -177,18 +194,23 @@ def _scored(ctx: AppContext, folder: str | None, goal: goals.Goal | None = None)
     rows = _rows(ctx, folder)
     cache = _cached(ctx, [r["id"] for r in rows])
     usable = []
+    aes_key = aesthetic_runtime.current_key(ctx.settings)
     for r in rows:
-        fresh = _fresh_layers(r, cache.get(r["id"], {}))
+        fresh = _fresh_layers(r, cache.get(r["id"], {}), aes_key)
         if set(LAYERS) <= set(fresh):
-            usable.append((r, {name: fresh[name]["metrics"] for name in (*LAYERS, "people") if name in fresh}))
+            usable.append((r, {name: fresh[name]["metrics"] for name in (*LAYERS, "people", "aesthetic") if name in fresh}))
     goal = goal or goals.resolve_goal()
     population = [m["technical"]["sharp_top"] for _, m in usable]
+    aes_population = [m["aesthetic"]["raw"] for _, m in usable if m.get("aesthetic")]
     scored: list[tuple[ScoredPhoto, dict]] = []
     for r, m in usable:
         t_parts = scoring.technical_parts(m["technical"], population)
         c_parts = scoring.composition_parts(m["composition"])
         t_score, c_score = scoring.technical_score(t_parts), scoring.composition_score(c_parts)
         p_score, p_flags, p_reasons, p_count = (scoring.people_result(m["people"]) if m.get("people") else (None, [], [], 0))
+        a_score = scoring.aesthetic_score(m["aesthetic"]["raw"], aes_population) if m.get("aesthetic") else None
+        a_reasons = ([] if a_score is None else ["The learned aesthetic score rates it highly."] if a_score >= 75
+                     else ["The learned aesthetic score rates it low."] if a_score <= 25 else [])
         flags, reasons = scoring.describe(m["technical"], t_parts)
         c_flags, c_reasons = scoring.describe_composition(m["composition"], c_parts)
         u_flags, u_reasons = scoring.describe_utility(m["utility"])
@@ -196,10 +218,10 @@ def _scored(ctx: AppContext, folder: str | None, goal: goals.Goal | None = None)
         fit = scoring.crop_fit(m["composition"], width, height)
         scored.append((ScoredPhoto(
             photo_id=r["id"], path=r["path"], name=Path(r["path"]).name,
-            score=scoring.combined_score(t_score, c_score, m["utility"]["kind"], goal.mix, fit, p_score), technical_score=t_score,
-            people_score=p_score, faces=p_count,
+            score=scoring.combined_score(t_score, c_score, m["utility"]["kind"], goal.mix, fit, p_score, a_score), technical_score=t_score,
+            people_score=p_score, faces=p_count, aesthetic_score=a_score,
             composition_score=c_score, crop_fit=fit, parts=t_parts, composition=c_parts, utility=m["utility"]["kind"],
-            flags=[*u_flags, *p_flags, *flags, *c_flags], reasons=[*u_reasons, *p_reasons, *reasons, *c_reasons],
+            flags=[*u_flags, *p_flags, *flags, *c_flags], reasons=[*u_reasons, *p_reasons, *a_reasons, *reasons, *c_reasons],
             width=width, height=height), m))
     scored.sort(key=lambda item: (-item[0].score, item[0].path))
     return scored, len(rows) - len(usable)
@@ -412,7 +434,9 @@ def explain_photo(ctx: AppContext, photo_id: int | None = None, path: str | None
              f"Goal: {chosen.label}. Technical quality {photo.technical_score:g} (counts {chosen.mix.get('technical', 0):g}%), "
              f"composition and colour {photo.composition_score:g} (counts {chosen.mix.get('composition', 0):g}%), "
              f"crop fit {photo.crop_fit:g} (counts {chosen.mix.get('cropfit', 0):g}%)"
-             + (f", people {photo.people_score:g} (counts {chosen.mix.get('people', 0):g}%)." if photo.people_score is not None else ".")
+             + (f", people {photo.people_score:g} (counts {chosen.mix.get('people', 0):g}%)" if photo.people_score is not None else "")
+             + (f", looks-good (learned) {photo.aesthetic_score:g} (counts {chosen.mix.get('aesthetic', 0):g}%)" if photo.aesthetic_score is not None else "")
+             + "."
              + (f" Capped because it is a {photo.utility}." if photo.utility else ""), "", "Technical quality"]
     for name, weight in scoring.WEIGHTS.items():
         value = getattr(photo.parts, name)
@@ -466,3 +490,34 @@ def check_people(ctx: AppContext, path: str | None = None) -> PeopleCheckResult:
                                  path=str(tested) if tested else None, faces=faces, notes=notes, **result)
     except face_runtime.FacesError as exc:
         return PeopleCheckResult(works=False, detail=str(exc), **result)
+
+
+def check_aesthetic(ctx: AppContext, path: str | None = None) -> AestheticCheckResult:
+    """Are the CLIP model and the aesthetic head ready? Optionally score one photo and show the head's own number."""
+    settings = ctx.settings
+    info = dict(runtime_installed=aesthetic_runtime.clip.runtime_version() is not None,
+                clip_model_path=str(settings.clip_model_path), clip_model_found=settings.clip_model_path.is_file(),
+                head_path=str(settings.aesthetic_head_path), head_found=settings.aesthetic_head_path.is_file(),
+                head_source="PHOTOS_TOOLKIT_AESTHETIC_MODEL" if settings.aesthetic_head else "models folder (default name)")
+    ready, why = aesthetic_runtime.availability(settings)
+    if not ready:
+        return AestheticCheckResult(works=False, detail=why, **info)
+    try:
+        backend = aesthetic_runtime.load_backend(settings)
+    except aesthetic_runtime.AestheticError as exc:
+        return AestheticCheckResult(works=False, detail=str(exc), **info)
+    notes = [f"CLIP model {backend.model.path.name} ({backend.model.dim} numbers per picture) and head "
+             f"{settings.aesthetic_head_path.name} work together."]
+    if not path:
+        notes.append("Test it on a photo: aesthetic-check --path FULL_PATH_OF_PHOTO.")
+        return AestheticCheckResult(works=True, detail="Both files loaded and match.", notes=notes, **info)
+    tested = resolve_user_path(path)
+    if not tested.is_file():
+        raise RankError(f"'{path}' is not a file. Give the full path of one photo.")
+    from ...core.imaging import load_image, register_heif
+    register_heif()
+    raw = backend.raw_score(load_image(tested, max_side=1024).image)
+    notes.append("raw is the head's own number (about 1-10, higher = more pleasing); score is what ranking uses when it is "
+                 "judged alone (with 20+ photos it is judged against the rest of the folder).")
+    return AestheticCheckResult(works=True, detail="Both files loaded and match.", path=str(tested), raw_score=round(raw, 3),
+                                score=scoring.aesthetic_score(raw), notes=notes, **info)

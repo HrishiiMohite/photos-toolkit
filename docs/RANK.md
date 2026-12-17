@@ -45,19 +45,24 @@ the better of those two crops. A subject that spreads across a wide picture scor
 With the optional face model, **people** are judged too: eyes open, smiles, faces not cut off by the edge. See
 [PEOPLE.md](PEOPLE.md) for setup. Without the model, ranking works as before.
 
+## Learned "looks good" score (optional)
+
+With the optional CLIP model and an aesthetic head, a learned score joins the mix. See [AESTHETIC.md](AESTHETIC.md).
+
 ## Goals: what "best" is for
 
 The same measurements serve every goal, so switching goals is instant. A goal only changes how much each group counts:
 
-| Goal | technical | composition | crop fit | people | Use it for |
-|---|---|---|---|---|---|
-| `post_online` (default) | 30 | 40 | 10 | 20 | photos that look good and crop well for sharing |
-| `keep_memories` | 35 | 25 | - | 40 | keeping the good photos of an event, with everyone's eyes open |
-| `technical_only` | 100 | - | - | - | finding blurry, dark, noisy photos |
-| `custom` | you choose | | | | `--weights technical=70,composition=30,cropfit=0,people=0` |
+| Goal | technical | composition | looks (learned) | crop fit | people | Use it for |
+|---|---|---|---|---|---|---|
+| `post_online` (default) | 30 | 15 | 25 | 10 | 20 | photos that look good and crop well for sharing |
+| `keep_memories` | 35 | 10 | 15 | - | 40 | keeping the good photos of an event, with everyone's eyes open |
+| `technical_only` | 100 | - | - | - | - | finding blurry, dark, noisy photos |
+| `custom` | you choose | | | | | `--weights technical=70,composition=30,aesthetic=0,cropfit=0,people=0` |
 
-A group that cannot be measured for a photo (no face model, or nobody in the picture) is left out for that photo, and the other
-shares are spread over what is measured. A learned "looks good" score is planned and will take part of the composition share.
+A group that cannot be measured for a photo is left out for that photo and the other shares are spread over what is measured:
+no one in the picture or no face model leaves out people; **no learned score gives its share to composition**, so without the optional
+files the results are exactly as if composition counted 40 (post online) or 25 (keep memories).
 Screenshots and documents stay capped low in every goal.
 
 ## One best photo per look-alike group

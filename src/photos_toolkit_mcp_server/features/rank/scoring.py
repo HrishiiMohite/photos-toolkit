@@ -139,7 +139,7 @@ def describe(metrics: dict, parts: TechnicalParts) -> tuple[list[str], list[str]
 # =====================================================================
 
 COMPOSITION_WEIGHTS = {"placement": 25, "balance": 10, "subject": 30, "horizon": 15, "colour": 15, "clutter": 5}
-LAYER_VERSIONS = {"technical": ALGO_VERSION, "composition": 1, "utility": 1, "people": 1}
+LAYER_VERSIONS = {"technical": ALGO_VERSION, "composition": 1, "utility": 1, "people": 1, "aesthetic": 1}
 # Until goal presets arrive (stage R4) the layers are mixed with fixed shares, and utility pictures are capped.
 LAYER_MIX = {"technical": 60, "composition": 40}
 UTILITY_CAP = 25.0
@@ -276,11 +276,26 @@ def crop_fit(m: dict, width: int, height: int) -> float:
     return round(100 * max(_window_share(m["subject_box"], aspect, shape) for shape in CROP_SHAPES), 1)
 
 
+AES_LOW, AES_HIGH = 4.0, 7.0          # raw head scores that map to 0 and 100 (to be calibrated on real photos, stage R9)
+AES_RELATIVE_SHARE = 0.6              # with 20+ photos, how much of the score is "better than the rest of the folder"
+
+
+def aesthetic_score(raw: float, population: Sequence[float] | None = None) -> float:
+    """0-100 from the head's raw score (about 1-10). With enough photos it is mostly relative to the rest of the folder."""
+    absolute = _clamp((raw - AES_LOW) / (AES_HIGH - AES_LOW) * 100)
+    if population is not None and len(population) >= RELATIVE_MIN_PHOTOS:
+        return round(AES_RELATIVE_SHARE * fraction_below(raw, population) + (1 - AES_RELATIVE_SHARE) * absolute, 1)
+    return round(absolute, 1)
+
+
 def combined_score(technical: float, composition: float | None, utility: str | None,
-                   mix: dict[str, float] | None = None, cropfit: float | None = None, people: float | None = None) -> float:
+                   mix: dict[str, float] | None = None, cropfit: float | None = None, people: float | None = None,
+                   aesthetic: float | None = None) -> float:
     """Mix the groups with the goal's shares (default: technical 60, composition 40); utility pictures are capped."""
-    mix = mix or LAYER_MIX
-    values = {"technical": technical, "composition": composition, "cropfit": cropfit, "people": people}
+    mix = dict(mix or LAYER_MIX)
+    if aesthetic is None and mix.get("aesthetic"):             # no learned score: its share goes to composition
+        mix["composition"] = mix.get("composition", 0) + mix.pop("aesthetic")
+    values = {"technical": technical, "composition": composition, "cropfit": cropfit, "people": people, "aesthetic": aesthetic}
     used = {k: w for k, w in mix.items() if w > 0 and values.get(k) is not None}
     score = sum(values[k] * w for k, w in used.items()) / sum(used.values()) if used else technical
     if utility:
