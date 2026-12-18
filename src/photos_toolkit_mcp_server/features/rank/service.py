@@ -14,7 +14,7 @@ from pathlib import Path
 from ...core import aesthetic as aesthetic_runtime
 from ...core import faces as face_runtime
 from ...core.context import AppContext
-from ...core.imaging import ImageReadError
+from ...core.imaging import ImageReadError, data_uri, ensure_thumbnail
 from ...core.logging import safe_text
 from ...core.outputs import OutputDirError, ensure_outside_library, resolve_output_dir
 from ...core.platform import resolve_user_path, to_long_path
@@ -298,14 +298,36 @@ def _ranked(ctx: AppContext, folder: str | None, order: str, top: int | None, mi
     return photos, measured, missing, analysis, notes
 
 
+def _with_thumbnails(ctx: AppContext, page: list[ScoredPhoto], size: int) -> list[ScoredPhoto]:
+    """Add a small upright picture to each photo (cached on disk). A picture that cannot be made is simply left out."""
+    if not page:
+        return page
+    ids = [p.photo_id for p in page]
+    with ctx.db.session() as conn:
+        marks = ",".join("?" * len(ids))
+        sha = {r["id"]: r["sha256"] for r in conn.execute(f"SELECT id, sha256 FROM photos WHERE id IN ({marks})", ids)}
+    out = []
+    for photo in page:
+        thumb = None
+        try:
+            if sha.get(photo.photo_id) and Path(photo.path).is_file():
+                thumb = data_uri(ensure_thumbnail(Path(photo.path), sha[photo.photo_id], ctx.settings.thumbs_dir, size=size).read_bytes())
+        except (ImageReadError, OSError, ValueError):
+            thumb = None
+        out.append(photo.model_copy(update={"thumbnail": thumb}))
+    return out
+
+
 def best_photos(ctx: AppContext, folder: str | None = None, order: str = "best", top: int | None = None,
                 min_score: float | None = None, offset: int = 0, limit: int = 20, measure_first: bool = True,
                 progress: ProgressFn | None = None, goal: str | None = None, weights: dict[str, float] | None = None,
-                one_per_group: bool = False) -> ListBestResult:
+                one_per_group: bool = False, thumbnail_size: int = 0) -> ListBestResult:
     chosen, info = _goal(goal, weights)
     photos, measured, missing, analysis, notes = _ranked(ctx, folder, order, top, min_score, measure_first, chosen,
                                                          one_per_group, progress)
     page = photos[offset: offset + limit]
+    if thumbnail_size:
+        page = _with_thumbnails(ctx, page, thumbnail_size)
     if missing and not measure_first:
         notes.append(f"{missing} photo(s) have no score yet. Run the rank command (or leave measuring on) first.")
     elif missing:

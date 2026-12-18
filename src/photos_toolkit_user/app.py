@@ -275,6 +275,21 @@ def create_app(port: int = DEFAULT_PORT, extra_allowed_hosts: set[str] | None = 
     async def photos(folder: str = "", offset: int = 0, limit: int = 24):
         return await quick("photos", {"folder": folder or None, "offset": max(offset, 0), "limit": min(max(limit, 1), 60)})
 
+    # ---------- best photos and videos: reading the ranking (measuring and copying go through /api/run) ----------
+
+    def _best_values(goal: str, order: str, offset: int, limit: int) -> dict[str, Any]:
+        return {"goal": goal if goal in ("post_online", "keep_memories", "technical_only") else "post_online",
+                "worst": order == "worst", "offset": max(offset, 0),
+                "limit": min(max(limit, 1), 60), "no_measure": True}
+
+    @app.get("/api/best")
+    async def best_photos(folder: str = "", goal: str = "post_online", order: str = "best", offset: int = 0, limit: int = 24):
+        return await quick("best", {**_best_values(goal, order, offset, limit), "folder": folder or None, "thumbnail_size": 240})
+
+    @app.get("/api/best-videos")
+    async def best_videos(folder: str, goal: str = "post_online", order: str = "best", offset: int = 0, limit: int = 24):
+        return await quick("best-videos", {**_best_values(goal, order, offset, limit), "paths": [folder]})
+
     @app.post("/api/crops/update")
     async def crops_update(body: CropUpdate):
         return await quick("update-proposal", {"ids": body.proposal_ids, "all_sure": body.all_sure,

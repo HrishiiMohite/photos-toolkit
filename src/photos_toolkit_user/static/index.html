@@ -219,6 +219,22 @@
   .strengths label:has(input:checked) { border-color: var(--loupe); box-shadow: inset 3px 0 0 var(--loupe); background: var(--well); }
   .strengths b { display: block; }
   .strengths span { font-size: .84rem; color: var(--muted); }
+  .bestbar { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 6px; }
+  .bestbar button[aria-pressed="true"], .bestbar button[aria-selected="true"] { background: var(--loupe); color: #fff; border-color: var(--loupe); }
+  .bestgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin: 12px 0; }
+  .bestgrid .tile .pic { height: 170px; }
+  .scorebar { height: 8px; border-radius: 99px; background: var(--rule); overflow: hidden; }
+  .scorebar > div { height: 100%; background: var(--keep); }
+  .scorerow { display: flex; align-items: baseline; gap: 8px; }
+  .scorerow b { font-size: 1.3rem; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; }
+  .chips span { background: var(--warn-bg); color: var(--warn); border-radius: 99px; padding: 1px 8px; font-size: .74rem; }
+  .bestgrid details { font-size: .8rem; color: var(--muted); }
+  .bestgrid ul, .bestlist ul { margin: 4px 0 0 16px; padding: 0; }
+  .bestlist { list-style: none; margin: 12px 0; padding: 0; }
+  .bestlist > li { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 4px 12px; padding: 10px 2px; border-bottom: 1px solid var(--rule); }
+  .bestlist .scorerow { grid-row: span 2; flex-direction: column; align-items: center; }
+  .copyplan { white-space: pre-wrap; background: var(--well); border-radius: 8px; padding: 10px 12px; font-size: .82rem; max-height: 280px; overflow: auto; }
   .cresults { list-style: none; margin: 12px 0 0; padding: 0; max-height: 360px; overflow-y: auto; border-top: 1px solid var(--rule); }
   .cresults li { display: grid; grid-template-columns: 84px minmax(0, 1fr) auto; gap: 4px 12px; padding: 8px 2px; border-bottom: 1px solid var(--rule); font-size: .9rem; }
   .cresults .nm { overflow-wrap: anywhere; }
@@ -272,6 +288,7 @@
       <button class="frame" type="button" data-panel="crop">Crop screenshots<small>Keep just the picture</small></button>
       <button class="frame" type="button" data-panel="fix">Fix photos<small>Convert, turn, dates</small></button>
       <button class="frame" type="button" data-panel="compress">Compress<small>Photos and videos</small></button>
+      <button class="frame" type="button" data-panel="best">Best photos<small>Rank photos and videos</small></button>
       <button class="frame" type="button" data-panel="out">Albums and reports<small>Sort and export</small></button>
       <button class="frame" type="button" data-panel="adv">Command box<small>Type any command</small></button>
     </nav>
@@ -576,6 +593,72 @@
       </div>
     </section>
 
+    <!-- ================= Best photos ================= -->
+    <section class="panel" id="p-best" aria-labelledby="h-best" hidden>
+      <div class="phead">
+        <h1 id="h-best" tabindex="-1">Best photos and videos</h1>
+        <p class="lede">Pick a folder and what "best" is for. The toolkit reads the photos, scores them on sharpness, light, composition, people and looks, and shows the strongest first. It is a shortlist to help you choose: the final pick is yours. Nothing in your folder is changed.</p>
+      </div>
+      <div class="sheet">
+        <h2>1. Choose</h2>
+        <div class="row">
+          <div class="field grow"><label for="bestfolder">Folder of photos and videos</label>
+            <div class="pathbox">
+              <input class="path" id="bestfolder" type="text" autocomplete="off" spellcheck="false" placeholder="Full path of the folder">
+              <button type="button" class="secondary browse" data-for="bestfolder" data-title="Choose the folder to rank">Browse…</button>
+            </div>
+            <div class="recents" data-for="bestfolder" hidden></div></div>
+          <div class="field"><label for="bestgoal">What is "best" for?</label>
+            <select id="bestgoal">
+              <option value="post_online">Posting online</option>
+              <option value="keep_memories">Keeping memories (people and moments)</option>
+              <option value="technical_only">Technical quality only</option>
+            </select></div>
+        </div>
+        <div class="row">
+          <button id="bestgo">Find the best</button>
+          <button id="beststop" class="secondary" style="display:none">Stop</button>
+        </div>
+        <div class="progress" id="bestprog"><div></div></div>
+        <p class="small" id="bestmsg" aria-live="polite"></p>
+        <div id="bestnotice" aria-live="polite"></div>
+      </div>
+      <div class="sheet" id="bestsheet" hidden>
+        <h2>2. Results</h2>
+        <div class="bestbar" role="tablist" aria-label="Kind of file">
+          <button type="button" class="secondary" role="tab" id="besttab-photos" aria-selected="true">Photos</button>
+          <button type="button" class="secondary" role="tab" id="besttab-videos" aria-selected="false">Videos</button>
+          <span style="flex:1"></span>
+          <button type="button" class="secondary" id="bestorder-best" aria-pressed="true">Best</button>
+          <button type="button" class="secondary" id="bestorder-worst" aria-pressed="false">Needs a look</button>
+        </div>
+        <p class="small" id="bestcount" role="status"></p>
+        <div id="bestlist"></div>
+        <div class="row"><button type="button" class="secondary" id="bestmore" style="display:none">Show more</button></div>
+      </div>
+      <div class="sheet" id="bestcopy" hidden>
+        <h2>3. Copy the best</h2>
+        <p class="sub">Makes numbered copies (001_name.jpg …) in a new folder. Your originals stay where they are.</p>
+        <div class="row">
+          <div class="field"><label for="bestwhat">Copy</label>
+            <select id="bestwhat"><option value="photos">Photos</option><option value="videos">Videos</option></select></div>
+          <div class="field"><label for="bestcount-n">How many</label><input id="bestcount-n" type="number" min="1" max="500" value="20"></div>
+          <div class="field grow"><label for="bestdir">Folder for the copies (optional)</label>
+            <div class="pathbox">
+              <input class="path" id="bestdir" type="text" autocomplete="off" spellcheck="false" placeholder="Leave empty to use the toolkit's own folder">
+              <button type="button" class="secondary browse" data-for="bestdir" data-title="Choose where the copies go">Browse…</button>
+            </div>
+            <div class="recents" data-for="bestdir" hidden></div></div>
+        </div>
+        <label class="check"><input type="checkbox" id="bestonepergroup" checked> Only the best of each set of look-alike photos</label>
+        <div class="row">
+          <button id="bestcopyplan" class="secondary">Preview</button>
+          <button id="bestcopygo" class="secondary" disabled>Copy now</button>
+        </div>
+        <div id="bestcopyout" aria-live="polite"></div>
+      </div>
+    </section>
+
     <!-- ================= Albums and reports ================= -->
     <section class="panel" id="p-out" aria-labelledby="h-out" hidden>
       <div class="phead">
@@ -725,18 +808,19 @@ function progressBar(barId, msgId) {
 
 const busyButtons = ["scanbtn", "findbtn", "planbtn", "confirmbtn", "repbtn", "cmdrun", "more",
                      "cropfind", "cropapprove", "cropplan", "cropconfirm", "cropmore", "cvplan", "cvgo", "turnshow", "turnmore", "turnplan", "turngo",
-                     "datefind", "datemore", "dateplan", "datego", "compaddfolder", "compaddfiles", "comppathadd", "compplan", "compgo"];
+                     "datefind", "datemore", "dateplan", "datego", "compaddfolder", "compaddfiles", "comppathadd", "compplan", "compgo",
+                     "bestgo", "bestmore", "bestcopyplan", "bestcopygo"];
 async function busy(fn) {
   busyButtons.forEach((id) => { $(id).dataset.was = $(id).disabled ? "1" : ""; $(id).disabled = true; });
   try { return await fn(); }
-  finally { busyButtons.forEach((id) => { $(id).disabled = false; }); syncAlbumButtons(); syncCropButtons(); syncFixButtons(); syncTurnButtons(); syncDateButtons(); syncCompressButtons(); }
+  finally { busyButtons.forEach((id) => { $(id).disabled = false; }); syncAlbumButtons(); syncCropButtons(); syncFixButtons(); syncTurnButtons(); syncDateButtons(); syncCompressButtons(); syncBestButtons(); }
 }
 function notice(parent, kind, text) {
   parent.replaceChildren(text ? h("div", { class: "msg " + kind, role: kind === "error" ? "alert" : "status" }, text) : "");
 }
 
 // ---------- steps (the film strip) ----------
-const PANELS = ["scan", "find", "crop", "fix", "compress", "out", "adv"];
+const PANELS = ["scan", "find", "crop", "fix", "compress", "best", "out", "adv"];
 function showPanel(name, focus) {
   if (!PANELS.includes(name)) name = "scan";
   PANELS.forEach((p) => { $("p-" + p).hidden = p !== name; });
@@ -769,7 +853,7 @@ async function refreshStatus() {
 }
 
 // ---------- folders: remembered ones, and the folder picker ----------
-const PATH_KIND = { folder: "photos", cropfolder: "photos", albumdir: "albums", repdir: "reports", cropdir: "crops", fixfolder: "photos", fixdir: "converted", turnfolder: "photos", turndir: "converted", datefolder: "photos", datedir: "converted", compdir: "compressed" };
+const PATH_KIND = { folder: "photos", cropfolder: "photos", albumdir: "albums", repdir: "reports", cropdir: "crops", fixfolder: "photos", fixdir: "converted", turnfolder: "photos", turndir: "converted", datefolder: "photos", datedir: "converted", compdir: "compressed", bestfolder: "photos", bestdir: "best" };
 function recentFolders(kind) { const list = store.get("recent." + kind); return Array.isArray(list) ? list : []; }
 function remember(inputId) {
   const value = $(inputId).value.trim();
@@ -1588,16 +1672,154 @@ $("compstop").addEventListener("click", async () => {
   try { await run("stop-compress", {}); $("compmsg").textContent = "Stopping after the current file…"; } catch (e) { /* ignore */ }
 });
 
+// ---------- Best photos ----------
+const best = { tab: "photos", order: "best", offset: 0, total: 0, key: null, copyKey: null, hasVideos: false, videoNote: "" };
+const bestFolder = () => $("bestfolder").value.trim();
+const bestKey = () => bestFolder() + "|" + $("bestgoal").value;
+const bestCopyKey = () => [bestKey(), $("bestwhat").value, $("bestcount-n").value, $("bestdir").value.trim(), $("bestonepergroup").checked].join("|");
+function syncBestButtons() {
+  $("bestgo").disabled = !bestFolder();
+  $("bestcopygo").disabled = !(best.copyKey && best.copyKey === bestCopyKey() && best.key === bestKey());
+}
+["bestfolder", "bestgoal", "bestwhat", "bestcount-n", "bestdir", "bestonepergroup"].forEach((id) => $(id).addEventListener("input", syncBestButtons));
+function bar(score) { return h("div", { class: "scorebar", role: "img", "aria-label": "score " + Math.round(score) + " of 100" }, Object.assign(h("div"), { style: "width:" + Math.max(0, Math.min(100, score)) + "%" })); }
+function partsLine(p) {
+  const bits = [["Sharpness and light", p.technical_score], ["Composition", p.composition_score], ["People", p.people_score], ["Looks", p.aesthetic_score]];
+  return bits.filter((b) => b[1] != null).map((b) => b[0] + " " + Math.round(b[1])).join(" · ");
+}
+function why(item) {
+  return h("details", {}, h("summary", {}, "Why this score"),
+    h("div", {}, partsLine(item)),
+    h("ul", {}, ...(item.reasons || []).map((r) => h("li", {}, r))));
+}
+function flagChips(flags) { return flags && flags.length ? h("div", { class: "chips" }, ...flags.map((f) => h("span", {}, f))) : ""; }
+function photoTile(p, rank) {
+  const pic = p.thumbnail ? h("img", { src: p.thumbnail, alt: p.name, loading: "lazy" }) : h("span", { class: "small" }, "No preview");
+  return h("div", { class: "tile" },
+    h("div", { class: "pic" }, pic),
+    h("div", { class: "name", title: p.path }, "#" + rank + "  " + p.name),
+    h("div", { class: "scorerow" }, h("b", {}, String(Math.round(p.score))), h("span", { class: "small" }, "out of 100")),
+    bar(p.score), flagChips(p.flags), why(p));
+}
+function videoRow(v, rank) {
+  const secs = v.duration < 60 ? v.duration.toFixed(0) + " s" : Math.floor(v.duration / 60) + " min " + Math.round(v.duration % 60) + " s";
+  return h("li", {},
+    h("div", { class: "scorerow" }, h("b", {}, String(Math.round(v.score))), h("span", { class: "small" }, "/ 100")),
+    h("div", {}, h("div", { class: "name", title: v.path }, "#" + rank + "  " + v.name),
+      h("div", { class: "small" }, secs + " · " + v.width + "×" + v.height + " · best moment at " + v.best_frame_seconds.toFixed(1) + " s"
+        + (v.shake != null && v.shake > 0.5 ? " · shaky" : "")),
+      bar(v.score), flagChips(v.flags),
+      h("details", {}, h("summary", {}, "Why this score"), h("ul", {}, ...(v.reasons || []).map((r) => h("li", {}, r))))));
+}
+async function loadBest(reset) {
+  if (reset) { best.offset = 0; $("bestlist").replaceChildren(); }
+  const q = "folder=" + encodeURIComponent(bestFolder()) + "&goal=" + $("bestgoal").value + "&order=" + best.order
+    + "&offset=" + best.offset + "&limit=24";
+  const videos = best.tab === "videos";
+  if (videos && !best.hasVideos) {
+    notice($("bestnotice"), best.videoNote ? "info" : "info", best.videoNote || "There are no videos in this folder.");
+    $("bestcount").textContent = ""; $("bestmore").style.display = "none"; return;
+  }
+  notice($("bestnotice"), "info", "");
+  const d = await api((videos ? "/api/best-videos?" : "/api/best?") + q);
+  const items = videos ? d.videos : d.photos;
+  best.total = d.total;
+  if (!$("bestlist").firstChild) $("bestlist").append(videos ? h("ul", { class: "bestlist" }) : h("div", { class: "bestgrid" }));
+  const list = $("bestlist").firstChild;
+  items.forEach((it, i) => list.append(videos ? videoRow(it, best.offset + i + 1) : photoTile(it, best.offset + i + 1)));
+  best.offset += items.length;
+  $("bestcount").textContent = best.total
+    ? "Showing " + best.offset + " of " + best.total + (best.order === "worst" ? " (lowest scores first: look at these before keeping them)" : " (highest scores first)")
+    : "Nothing to show.";
+  $("bestmore").style.display = best.offset < best.total ? "" : "none";
+}
+function setBestTab(tab) {
+  best.tab = tab;
+  ["photos", "videos"].forEach((t) => $("besttab-" + t).setAttribute("aria-selected", String(t === tab)));
+  $("bestwhat").value = tab;
+  return loadBest(true);
+}
+function setBestOrder(order) {
+  best.order = order;
+  $("bestorder-best").setAttribute("aria-pressed", String(order === "best"));
+  $("bestorder-worst").setAttribute("aria-pressed", String(order === "worst"));
+  return loadBest(true);
+}
+$("besttab-photos").addEventListener("click", () => busy(() => setBestTab("photos").catch((e) => notice($("bestnotice"), "error", e.message))));
+$("besttab-videos").addEventListener("click", () => busy(() => setBestTab("videos").catch((e) => notice($("bestnotice"), "error", e.message))));
+$("bestorder-best").addEventListener("click", () => busy(() => setBestOrder("best").catch((e) => notice($("bestnotice"), "error", e.message))));
+$("bestorder-worst").addEventListener("click", () => busy(() => setBestOrder("worst").catch((e) => notice($("bestnotice"), "error", e.message))));
+$("bestmore").addEventListener("click", () => busy(() => loadBest(false).catch((e) => notice($("bestnotice"), "error", e.message))));
+$("bestgo").addEventListener("click", () => busy(async () => {
+  const folder = bestFolder();
+  if (!folder) return;
+  const pb = progressBar("bestprog", "bestmsg"); pb.show();
+  $("bestsheet").hidden = true; $("bestcopy").hidden = true; notice($("bestnotice"), "info", "");
+  $("beststop").style.display = ""; $("beststop").disabled = false;
+  try {
+    pb.update({ message: "Reading the folder…" });
+    await run("scan", { folder }, (j) => pb.update(j));
+    refreshStatus();
+    pb.show(); pb.update({ message: "Measuring photos…" });
+    await run("rank", { folder }, (j) => pb.update(j));
+    best.hasVideos = false; best.videoNote = "";
+    try {
+      const m = await api("/api/media?path=" + encodeURIComponent(folder));
+      if (m.video_count > 0) {
+        pb.show(); pb.update({ message: "Measuring videos…" });
+        await run("rank-videos", { paths: [folder] }, (j) => pb.update(j));
+        best.hasVideos = true;
+      }
+    } catch (e) { best.videoNote = "Videos could not be ranked: " + e.message; }
+    best.key = bestKey(); best.copyKey = null;
+    $("bestcopyout").replaceChildren();
+    $("bestsheet").hidden = false; $("bestcopy").hidden = false;
+    remember("bestfolder");
+    best.tab = "photos"; best.order = "best";
+    ["photos", "videos"].forEach((t) => $("besttab-" + t).setAttribute("aria-selected", String(t === "photos")));
+    $("bestorder-best").setAttribute("aria-pressed", "true"); $("bestorder-worst").setAttribute("aria-pressed", "false");
+    $("bestwhat").value = "photos";
+    await loadBest(true);
+    if (best.videoNote) notice($("bestnotice"), "info", best.videoNote);
+  } catch (e) { notice($("bestnotice"), "error", e.message); }
+  finally { pb.hide(); $("bestmsg").textContent = ""; $("beststop").style.display = "none"; }
+}));
+$("beststop").addEventListener("click", async () => {
+  $("beststop").disabled = true;
+  try { await run("stop-rank", {}); $("bestmsg").textContent = "Stopping after the current file…"; } catch (e) { /* ignore */ }
+});
+function bestCopyArgs() {
+  const videos = $("bestwhat").value === "videos";
+  const args = { goal: $("bestgoal").value, top: Math.max(1, Math.min(500, Number($("bestcount-n").value) || 20)), no_measure: true };
+  if (videos) args.paths = [bestFolder()]; else { args.folder = bestFolder(); args.all_photos = !$("bestonepergroup").checked; }
+  if ($("bestdir").value.trim()) args.output_dir = $("bestdir").value.trim();
+  return [videos ? "copy-best-videos" : "copy-best", args];
+}
+function showCopy(text) { $("bestcopyout").replaceChildren(h("pre", { class: "copyplan" }, text.split("\n").filter((l) => !/--yes/.test(l)).join("\n"))); }
+$("bestcopyplan").addEventListener("click", () => busy(async () => {
+  const [cmd, args] = bestCopyArgs();
+  try { const job = await run(cmd, args); showCopy(job.text); best.copyKey = bestCopyKey(); }
+  catch (e) { best.copyKey = null; notice($("bestcopyout"), "error", e.message); }
+}));
+$("bestcopygo").addEventListener("click", () => busy(async () => {
+  if (best.copyKey !== bestCopyKey()) return;
+  if (!window.confirm("Copy these files now? Your originals will not be touched.")) return;
+  const [cmd, args] = bestCopyArgs();
+  try { const job = await run(cmd, Object.assign(args, { yes: true })); showCopy(job.text); best.copyKey = null; remember("bestdir"); }
+  catch (e) { notice($("bestcopyout"), "error", e.message); }
+}));
+
 // ---------- start ----------
 (async function init() {
   syncAlbumButtons();
   syncCropButtons();
   syncCompressButtons();
   syncDateButtons();
+  syncBestButtons();
   showRecents();
   const total = await refreshStatus();
   const wanted = location.hash.slice(1) || store.get("panel");
-  showPanel(total ? wanted : (wanted === "adv" || wanted === "compress" ? wanted : "scan"), false);
+  showPanel(total ? wanted : (wanted === "adv" || wanted === "compress" || wanted === "best" ? wanted : "scan"), false);
   loadCrops(true).catch(() => { $("croplist").replaceChildren(h("p", { class: "sub" }, "No screenshots found yet. Read a folder first, then click “Find screenshots”.")); });
   try {
     const info = await api("/api/info");

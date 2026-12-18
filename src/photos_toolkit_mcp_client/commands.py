@@ -292,6 +292,7 @@ COMMANDS: tuple[Command, ...] = (
         Param("goal", "goal", choices=GOALS, help="What 'best' is for: post_online (default), keep_memories, technical_only"),
         Param("weights", "weights", help=WEIGHT_HELP),
         Param("one-per-group", "one_per_group", "flag", help="Only the best photo of each look-alike group (run 'find' first)"),
+        Param("thumbnail-size", "thumbnail_size", "int", help="Add a small picture of this size to each photo (used by the web page)"),
     ), adjust=_best_args),
     Command("rank-videos", "rank_analyze_videos", "Measure videos (about 8 frames each, plus camera shake). Needs ffmpeg.", (
         Param("paths", "paths", "strs", positional=True, required=True, help="Folders and/or video files (full paths)"),

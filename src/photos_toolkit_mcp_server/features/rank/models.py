@@ -47,6 +47,7 @@ class ScoredPhoto(BaseModel):
     reasons: list[str] = Field(default_factory=list, description="Plain-words sentences explaining the score")
     width: int
     height: int
+    thumbnail: str | None = Field(default=None, description="Small upright picture as a data: URI (only when thumbnail_size is asked for)")
 
 
 class GoalInfo(BaseModel):

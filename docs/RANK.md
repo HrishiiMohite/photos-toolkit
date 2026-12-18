@@ -133,3 +133,21 @@ score a little differently next to different photos. Without a folder, all read 
 - A 12-megapixel JPEG takes about 0.1 second to measure; several photos are measured at once.
 - Photos that cannot be read are listed and left out of the ranking.
 - The exact numbers are starting points. The checklist in a later stage tunes them on your own photos.
+
+
+## On the web page: the "Best photos" step
+
+1. Open **Best photos**, choose a folder (Browse… or type the path) and what "best" is for: *Posting online*,
+   *Keeping memories* or *Technical quality only*.
+2. Click **Find the best**. The folder is read, photos are measured (and videos too, if ffmpeg is installed and the
+   folder has videos). A progress bar shows the work and **Stop** keeps what is done. Measurements are saved, so the
+   next run on the same folder is fast.
+3. **Results** has two tabs, *Photos* (a grid with a picture, a score bar from 0 to 100, short problem labels and a
+   "Why this score" box) and *Videos* (a list with the best moment of each). **Best** shows the highest scores
+   first; **Needs a look** shows the lowest first, so you can check blurry or dark ones before keeping them.
+4. **Copy the best** makes numbered copies of the top N photos (or videos) in a new folder. **Preview** shows the
+   list first; **Copy now** asks once more and then copies. Originals are never moved or changed. "Only the best of
+   each set of look-alike photos" needs the *Find duplicates* step to have been run on those photos; without it
+   every photo counts.
+
+The scores are a shortlist, not a verdict: the final choice is yours.

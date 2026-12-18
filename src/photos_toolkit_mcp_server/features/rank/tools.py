@@ -81,12 +81,13 @@ def register_tools(mcp: MCPServer, ctx: AppContext) -> None:
         goal: Goal = "post_online",
         weights: dict[str, float] | None = None,
         one_per_group: bool = False,
+        thumbnail_size: Annotated[int, Field(ge=0, le=400)] = 0,
     ) -> ListBestResult:
-        """Ranked list of photos."""
+        """Ranked list of photos. thumbnail_size > 0 adds a small picture to each (for screens that show a grid)."""
         loop = asyncio.get_running_loop()
         try:
             result = await asyncio.to_thread(service.best_photos, ctx, folder, order, top, min_score, offset, limit,
-                                             measure_first, progress_reporter(request, loop), goal, weights, one_per_group)
+                                             measure_first, progress_reporter(request, loop), goal, weights, one_per_group, thumbnail_size)
         except RankError as exc:
             raise ToolError(str(exc)) from exc
         await asyncio.sleep(0)
