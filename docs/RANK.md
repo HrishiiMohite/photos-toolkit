@@ -151,3 +151,5 @@ score a little differently next to different photos. Without a folder, all read 
    every photo counts.
 
 The scores are a shortlist, not a verdict: the final choice is yours.
+
+To check the scores and thresholds against your own photos, follow [the calibration checklist](CALIBRATION.md).

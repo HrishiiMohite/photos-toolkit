@@ -32,8 +32,18 @@ jobs:
         with:
           enable-cache: true
 
+      - name: Install ffmpeg (needed to test video compression)
+        shell: bash
+        run: |
+          case "$RUNNER_OS" in
+            Linux)   sudo apt-get update && sudo apt-get install -y ffmpeg ;;
+            macOS)   brew install ffmpeg ;;
+            Windows) choco install ffmpeg -y --no-progress ;;
+          esac
+          ffmpeg -version | head -1
+
       - name: Install the project and its test tools
-        run: uv sync --extra dev --locked
+        run: uv sync --extra dev --extra clip --locked
 
       - name: Run the tests
         run: uv run pytest -q
@@ -70,3 +80,29 @@ jobs:
           uv run photos-toolkit-client scan --no-input "${{ runner.temp }}/rot-photos"
           uv run photos-toolkit-client rehash --no-input
           uv run photos-toolkit-client find --no-input --mode similar --rotations | grep "turn 90 degrees counter-clockwise"
+
+      - name: Smoke test photo and video compression on made-up files
+        shell: bash
+        env:
+          PHOTOS_TOOLKIT_DATA_DIR: ${{ runner.temp }}/photos-toolkit-comp-data
+        run: |
+          uv run python scripts/make_demo_media.py "${{ runner.temp }}/comp-src"
+          uv run photos-toolkit-client compress --no-input "${{ runner.temp }}/comp-src" --output-dir "${{ runner.temp }}/comp-out"
+          test ! -e "${{ runner.temp }}/comp-out"
+          uv run photos-toolkit-client compress --no-input "${{ runner.temp }}/comp-src" --output-dir "${{ runner.temp }}/comp-out" --yes
+          test "$(find "${{ runner.temp }}/comp-out" -type f | wc -l)" -ge 3
+          test "$(find "${{ runner.temp }}/comp-src" -type f | wc -l)" -ge 5
+
+      - name: Try the ranking on demo photos and a demo video
+        shell: bash
+        env:
+          PHOTOS_TOOLKIT_DATA_DIR: ${{ runner.temp }}/photos-toolkit-rank-data
+        run: |
+          uv run python scripts/make_demo_media.py "$RUNNER_TEMP/rank-demo"
+          uv run photos-toolkit-client scan "$RUNNER_TEMP/rank-demo" --no-input
+          uv run photos-toolkit-client rank "$RUNNER_TEMP/rank-demo" --no-input
+          uv run photos-toolkit-client best --no-input
+          uv run photos-toolkit-client rank-videos "$RUNNER_TEMP/rank-demo" --no-input
+          uv run photos-toolkit-client best-videos "$RUNNER_TEMP/rank-demo" --no-input
+          uv run python scripts/calibrate_ranking.py "$RUNNER_TEMP/rank-demo" --out "$RUNNER_TEMP/rank-report"
+          test -s "$RUNNER_TEMP/rank-report/summary.md"
