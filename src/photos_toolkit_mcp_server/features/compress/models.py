@@ -83,6 +83,9 @@ class CompressResult(BaseModel):
     saved_bytes: int
     saved_percent: float
     estimates: list[FormatEstimate] = Field(default_factory=list)
+    to_make: int = Field(default=0, description="Files that would be made (dry run) or were made (a real run)")
+    cannot_compress: bool = Field(default=False, description="True when files were checked but none could be made smaller at these settings")
+    message: str | None = Field(default=None, description="A short, clear message for the person when cannot_compress is true")
     items: list[CompressItem]
     items_shown: int
     notes: list[str] = Field(default_factory=list)

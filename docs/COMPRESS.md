@@ -47,6 +47,16 @@ photos of each format, so you see the real numbers for your photos before anythi
   drop HDR detail.
 - The new file gets the original's file time.
 
+## When nothing can be made smaller
+
+A file is only written if the new copy is at least "minimum saving" smaller (default 10%) and, for photos, the
+picture does not visibly change. If that is true for **no** file, the estimate and the real run both show
+**"Cannot compress. Please select lower compression values."**, list each file as *Skipped* with the reason
+(for example "would come out about 50% bigger"), count 0 files as made, and write nothing.
+Videos that are already compressed (for example a phone or YouTube H.264 file) often come out *bigger* when
+re-encoded at a high quality. Choose a stronger setting: a lower photo quality number, a higher video CRF
+number (for example 28 or 30), a smaller maximum size, or a lower "minimum saving".
+
 ## Videos
 
 Videos need **ffmpeg**, which you install yourself (macOS `brew install ffmpeg`, Windows `winget install ffmpeg`,

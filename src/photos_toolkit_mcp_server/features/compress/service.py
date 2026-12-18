@@ -32,6 +32,10 @@ SAMPLE_SIZE = 8
 VIDEO_SAMPLES = 3
 CRF_RANGE = (18, 32)
 MIN_VIDEO_HEIGHT = 480
+CANNOT_COMPRESS = "Cannot compress. Please select lower compression values."
+CANNOT_COMPRESS_HELP = ("At these settings the new files would not be smaller (or the picture would visibly change), so nothing "
+                        "is made. Choose a stronger setting: a lower photo quality number, a higher video CRF number, a smaller "
+                        "maximum size, or a lower 'minimum saving'. A file that is already well compressed may not shrink at all.")
 HEIC_SKIP = ("HEIC is already efficient, and saving it again can drop HDR detail. "
              "Tick 'include HEIC' (include_heic=true) to compress it anyway")
 ProgressFn = Callable[[int, int, str], None]
@@ -272,7 +276,11 @@ def _run(ctx, paths, opts, output_dir, dry_run, progress):
             item.estimated_bytes = int(f.size * ratio)
             item.saved_percent = round((1 - ratio) * 100, 1)
             if (1 - ratio) * 100 < min_saving:
-                item.reason = f"would only be about {item.saved_percent:g}% smaller, so it would be skipped"
+                item.status = "skipped"
+                item.reason = (f"would come out about {abs(item.saved_percent):g}% bigger, so it would be skipped"
+                               if item.saved_percent < 0 else
+                               f"would only be about {item.saved_percent:g}% smaller, so it would be skipped")
+        videos_todo = [(f, i) for f, i in videos_todo if i.status == "new"]
         if speed and videos_todo:
             minutes = round(sum(i.duration_seconds or 0 for _, i in videos_todo) / speed / 60, 1)
             how_long = "less than a minute" if minutes < 1 else f"about {minutes:g} minute(s)"
@@ -283,7 +291,7 @@ def _run(ctx, paths, opts, output_dir, dry_run, progress):
     else:
         stopped = _write_all(out_folder, todo, jobs, ffmpeg_state.get("tools"), opts, progress, notes)
 
-    would = [i for i in items if i.status in ("new", "written") and not (dry_run and (i.reason or "").startswith("would only"))]
+    would = [i for i in items if i.status in ("new", "written")]
     source_total = sum(i.source_bytes for i in would)
     result_total = sum((i.output_bytes if i.output_bytes is not None else i.estimated_bytes) or i.source_bytes for i in would)
     result = CompressResult(
@@ -296,6 +304,11 @@ def _run(ctx, paths, opts, output_dir, dry_run, progress):
         saved_bytes=max(source_total - result_total, 0),
         saved_percent=round((1 - result_total / source_total) * 100, 1) if source_total else 0.0,
         estimates=estimates, items=items, items_shown=0, notes=notes)
+    result.to_make = len(would)
+    if todo and not would and not stopped and not result.failed:
+        result.cannot_compress = True
+        result.message = CANNOT_COMPRESS
+        result.notes.insert(0, CANNOT_COMPRESS_HELP)
     if any(i.reason == HEIC_SKIP for i in items):
         result.notes.append(f"HEIC photos were left out. {HEIC_SKIP}.")
     if any(i.kind == "video" and (i.reason or "").startswith("ffmpeg was not found") for i in items):
@@ -307,6 +320,12 @@ def _run(ctx, paths, opts, output_dir, dry_run, progress):
         result.items = items[:MAX_ITEMS_SHOWN]
     result.items_shown = len(result.items)
     return result
+
+
+def _too_small(saved: float) -> str:
+    if saved < 0:
+        return f"the new file came out about {abs(saved):.0f}% bigger, so it was left alone"
+    return f"only {saved:.0f}% smaller, so it was left alone"
 
 
 def _place(temp: Path, target: Path) -> None:
@@ -326,7 +345,7 @@ def _write_photo(f: MediaFile, item: CompressItem, opts) -> None:
                                                f"minimum {opts['min_db']:g}). Try a gentler preset")
         return
     if saved < opts["min_saving"]:
-        item.status, item.reason = "skipped", f"only {max(saved, 0):.0f}% smaller, so it was left alone"
+        item.status, item.reason = "skipped", _too_small(saved)
         return
     target = Path(item.target_path)
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -351,7 +370,7 @@ def _write_video(tools: Tools, f: MediaFile, item: CompressItem, jobs, opts, rep
         size = temp.stat().st_size
         saved = (1 - size / max(f.size, 1)) * 100
         if saved < opts["min_saving"]:
-            item.status, item.reason = "skipped", f"only {max(saved, 0):.0f}% smaller, so it was left alone"
+            item.status, item.reason = "skipped", _too_small(saved)
             return
         os.utime(to_long_path(temp), ns=(f.path.stat().st_atime_ns, f.path.stat().st_mtime_ns))
         _place(temp, target)

@@ -453,6 +453,8 @@ def _compress(d: dict) -> list[str]:
     else:
         header = (f"Wrote {d['written']} file(s) to {d['output_dir']}. Skipped {d['skipped']}, failed {d['failed']}. "
                   f"{_bytes(d['source_bytes'])} -> {_bytes(d['result_bytes'])}, saved {_bytes(d['saved_bytes'])} ({d['saved_percent']:g}%).")
+    if d.get("cannot_compress"):
+        header = d["message"] + "\n" + header
     lines = [header, f"Folder for the new files: {d['output_dir']}"]
     if d.get("ffmpeg"):
         lines.append(f"ffmpeg: {d['ffmpeg']}")

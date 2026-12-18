@@ -196,3 +196,26 @@ def test_client_commands_and_text(ctx, tree):
     assert done.startswith("Wrote 3 file(s)") and "Delete the originals yourself" in done
     listing = format_result("media", service.list_media(ctx, str(tree)).model_dump())
     assert "4 photo(s)" in listing and "1 video(s)" in listing
+
+
+def test_cannot_compress_is_clear_in_estimate_and_run(ctx, tmp_path):
+    """Files that cannot get smaller are shown as skipped, not 'would make', with one clear message."""
+    folder = tmp_path / "already_small"
+    folder.mkdir()
+    big(4, (600, 400)).save(folder / "tiny.jpg", quality=30)
+    out = tmp_path / "out"
+    plan = service.compress_media(ctx, [str(folder)], min_saving_percent=90, output_dir=str(out))
+    assert plan.cannot_compress and plan.to_make == 0
+    assert plan.message == "Cannot compress. Please select lower compression values."
+    assert plan.items[0].status == "skipped" and "skipped" in plan.items[0].reason
+    assert plan.source_bytes == 0 and plan.result_bytes == 0
+    text = "\n".join(format_result("compress", plan.model_dump(mode="json")).splitlines())
+    assert text.startswith("Cannot compress. Please select lower compression values.")
+    done = service.compress_media(ctx, [str(folder)], min_saving_percent=90, output_dir=str(out), dry_run=False, confirm=True)
+    assert done.cannot_compress and done.written == 0 and done.skipped == 1
+    assert not list(out.rglob("*.jpg"))
+
+
+def test_normal_run_has_no_cannot_compress_message(ctx, tree):
+    plan = service.compress_media(ctx, [str(tree)])
+    assert plan.to_make > 0 and not plan.cannot_compress and plan.message is None

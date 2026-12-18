@@ -1530,7 +1530,7 @@ function paintCompress(d, written) {
   const mins = d.estimated_minutes;
   const stat = (big, small) => h("div", { class: "stat" }, h("b", {}, big), h("span", {}, small));
   const stats = h("div", { class: "stats" },
-    stat(String(written ? d.written : d.planned), written ? "files made" : "files would be made"),
+    stat(String(written ? d.written : d.to_make), written ? "files made" : "files would be made"),
     stat(fmtBytes(d.source_bytes) + " → " + fmtBytes(d.result_bytes), "before → after"),
     stat(fmtBytes(Math.max(d.saved_bytes, 0)) + " (" + d.saved_percent.toFixed(0) + "%)", written ? "saved" : "would be saved"));
   if (!written && mins != null) stats.append(stat(mins < 1 ? "under a minute" : "about " + Math.round(mins) + " min", "expected time"));
@@ -1543,8 +1543,9 @@ function paintCompress(d, written) {
     (i.reason || i.detail || i.similarity_label)
       ? h("span", { class: "why" }, [i.similarity_label, i.reason, i.detail].filter(Boolean).join(" · ")) : "")));
   const kids = [stats];
+  if (d.cannot_compress) kids.push(h("div", { class: "msg error", role: "alert" }, d.message));
   if (d.stopped) kids.push(h("div", { class: "msg info" }, "Stopped. Files already made are kept; run again to continue (finished files are skipped)."));
-  if (d.items_shown < (written ? d.written : d.planned) + d.skipped + d.failed) kids.push(h("p", { class: "small" }, "Showing the first " + d.items_shown + " files."));
+  if (d.items_shown < (written ? d.written : d.to_make) + d.skipped + d.failed) kids.push(h("p", { class: "small" }, "Showing the first " + d.items_shown + " files."));
   kids.push(items);
   if (d.output_dir) kids.push(h("p", { class: "small" }, "New files go to: ", h("code", {}, d.output_dir)));
   (d.notes || []).forEach((n) => kids.push(h("p", { class: "small" }, n)));
@@ -1565,8 +1566,8 @@ $("compplan").addEventListener("click", () => busy(async () => {
   try {
     const job = await run("compress", compArgs(), compProgress(bar));
     paintCompress(job.data, false);
-    comp.plannedKey = compKey(); comp.hasNew = job.data.planned > 0;
-    if (!comp.hasNew) notice($("compresult"), "info", "Nothing to compress here: no file would shrink enough.");
+    comp.plannedKey = compKey(); comp.hasNew = job.data.to_make > 0;
+    if (!comp.hasNew && !job.data.cannot_compress) notice($("compresult"), "info", "Nothing to compress here: no file would shrink enough.");
   } catch (e) { comp.hasNew = false; notice($("compresult"), "error", e.message); }
   finally { bar.hide(); $("compmsg").textContent = ""; }
 }));

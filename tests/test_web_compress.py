@@ -88,3 +88,11 @@ def test_no_subfolders_flag_reaches_the_tool(web, library, tmp_path):
 def test_stop_command_is_available_while_idle(web):
     job = run(web, "stop-compress")
     assert job["status"] == "done"
+
+
+def test_web_shows_cannot_compress_when_nothing_would_shrink(web, library, tmp_path):
+    plan = run(web, "compress", paths=[str(library)], min_saving=90, output_dir=str(tmp_path / "o"))
+    d = plan["data"]
+    assert d["cannot_compress"] and d["to_make"] == 0 and d["message"].startswith("Cannot compress")
+    html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+    assert "d.cannot_compress" in html and "d.to_make" in html
